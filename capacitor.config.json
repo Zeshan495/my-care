@@ -1,0 +1,16 @@
+{
+  "appId": "com.mycare.pregnancy",
+  "appName": "My Care",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#FFF5F8"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_mycare",
+      "iconColor": "#E85D8E",
+      "sound": "default"
+    }
+  }
+}

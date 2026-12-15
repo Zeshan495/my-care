@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">My Care</string>
+    <string name="title_activity_main">My Care</string>
+    <string name="package_name">com.mycare.pregnancy</string>
+    <string name="custom_url_scheme">com.mycare.pregnancy</string>
+</resources>

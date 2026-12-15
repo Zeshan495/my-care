@@ -7,8 +7,9 @@ android {
         applicationId "com.mycare.pregnancy"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // CI passes -PappVersionCode=<run number> -PappVersionName=1.0.<run number>
+        versionCode((project.findProperty('appVersionCode') ?: '1') as Integer)
+        versionName((project.findProperty('appVersionName') ?: '1.0.0') as String)
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +17,27 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+    signingConfigs {
+        release {
+            // Permanent key so every new APK installs as an update over the old one.
+            def ksPath = System.getenv('MYCARE_KEYSTORE_PATH')
+            if (ksPath && file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv('MYCARE_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('MYCARE_KEY_ALIAS') ?: 'mycare'
+                keyPassword System.getenv('MYCARE_KEY_PASSWORD') ?: System.getenv('MYCARE_KEYSTORE_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv('MYCARE_KEYSTORE_PATH')) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

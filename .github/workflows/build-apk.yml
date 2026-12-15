@@ -35,6 +35,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
+          # The default ("tools platform-tools") fails: the legacy 'tools' package no longer exists
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
           log-accepted-android-sdk-licenses: false
 
@@ -47,14 +48,37 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x android/gradlew
 
-      - name: Build debug APK
+      - name: Restore signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.MYCARE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/mycare.keystore"
+            echo "MYCARE_KEYSTORE_PATH=$RUNNER_TEMP/mycare.keystore" >> "$GITHUB_ENV"
+            echo "Signing key found - building a release APK that can update the previous version."
+          else
+            echo "::warning::No signing key secret found. Building a debug APK. Run ./setup_signing.sh on your Mac so updates install over the old app."
+          fi
+
+      - name: Build APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        env:
+          MYCARE_KEYSTORE_PASSWORD: ${{ secrets.MYCARE_KEYSTORE_PASSWORD }}
+          MYCARE_KEY_ALIAS: ${{ secrets.MYCARE_KEY_ALIAS }}
+        run: |
+          VERSION_ARGS="-PappVersionCode=${{ github.run_number }} -PappVersionName=1.0.${{ github.run_number }}"
+          if [ -n "${MYCARE_KEYSTORE_PATH:-}" ]; then
+            ./gradlew assembleRelease $VERSION_ARGS --no-daemon --stacktrace
+          else
+            ./gradlew assembleDebug $VERSION_ARGS --no-daemon --stacktrace
+          fi
 
       - name: Rename APK
         run: |
           mkdir -p dist
-          cp android/app/build/outputs/apk/debug/app-debug.apk dist/MyCare.apk
+          APK=$(ls android/app/build/outputs/apk/release/app-release.apk android/app/build/outputs/apk/debug/app-debug.apk 2>/dev/null | head -1)
+          echo "Using $APK"
+          cp "$APK" dist/MyCare.apk
           ls -la dist
 
       - name: Upload artifact
@@ -70,7 +94,8 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: My Care v1.0.${{ github.run_number }}
           body: |
-            My Care — Android APK (debug-signed).
-            Download **MyCare.apk** below, open it on your phone and allow "Install unknown apps" when asked.
+            My Care version 1.0.${{ github.run_number }}
+            Already have My Care? Open the app → More → Settings → **Check for update**.
+            New install: download **MyCare.apk** below, open it on your phone and allow "Install unknown apps" when asked.
           files: dist/MyCare.apk
           make_latest: true

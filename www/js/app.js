@@ -6,6 +6,7 @@ import { initNotifications, syncAll } from './notifications.js';
 import { setTaken, pruneOldDoses } from './meds.js';
 import { todayKey } from './pregnancy.js';
 import { showOnboarding } from './views/onboarding.js';
+import { autoCheckForUpdate } from './update.js';
 
 import * as home from './views/home.js';
 import * as growth from './views/growth.js';
@@ -186,6 +187,9 @@ function start() {
     onReceived: () => { if (current && ['home', 'meds'].includes(current.name)) ctx.refresh(); },
     onWebNotify: (title, body) => toast(`${title} — ${body}`, { icon: 'bell', ms: 5000 }),
   }).then(() => syncAll()).catch(e => console.warn('notif init', e));
+
+  // quietly look for a newer version on GitHub (at most every 12 h)
+  setTimeout(() => autoCheckForUpdate().catch(() => {}), 5000);
 
   // keep "time-sensitive" screens fresh (countdowns, greeting)
   setInterval(() => { if (current && current.mod.tick) current.mod.tick(current.el, ctx); }, 30000);

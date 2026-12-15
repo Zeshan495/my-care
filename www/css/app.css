@@ -751,3 +751,16 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
   .stepper span { min-width: 92px; }
   .meal-time input { width: 124px; }
 }
+
+/* app version & updates */
+.update-row { align-items: center; }
+.update-row small { display: block; margin-top: 2px; }
+.update-row .btn { white-space: nowrap; }
+.update-status { margin-top: 10px; }
+.update-status .accent { color: var(--primary-ink); }
+.update-hero { text-align: center; padding: 4px 6px 10px; }
+.update-hero h3 { margin: 10px 0 4px; font-family: 'Fraunces', serif; font-size: 22px; }
+.update-badge { width: 64px; height: 64px; margin: 0 auto; border-radius: 22px; display: grid; place-items: center; color: #fff; background: var(--grad); box-shadow: 0 12px 26px -12px rgba(224, 73, 127, .8); animation: updPulse 2.4s ease-in-out infinite; }
+@keyframes updPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+.update-steps { margin: 6px 0 16px; padding-left: 20px; line-height: 1.7; }
+.update-sheet .btn + .btn { margin-top: 10px; }

@@ -3,6 +3,7 @@ import { state, save, exportJSON, importJSON, resetAll } from '../store.js';
 import { icon } from '../icons.js';
 import { esc, haptic, toast, pageHeader, openSheet, confirmDialog, downloadText } from '../ui.js';
 import { ymd, fmtDate, fmtTime, getPregnancy, dueFromLmp, parseYmd, addDays, lmpFromDue } from '../pregnancy.js';
+import { getAppInfo, checkForUpdate, showUpdateSheet } from '../update.js';
 import { getPermission, requestPermission, getExactAlarm, openExactAlarmSettings, testAlarm, isNative, syncAll } from '../notifications.js';
 
 export function render(el, ctx) {
@@ -59,15 +60,45 @@ export function render(el, ctx) {
       <button class="btn btn-ghost-danger block" data-reset>${icon('trash', '', 18)} Reset app</button>
     </section>
 
+    <h2 class="section-title">App version &amp; updates</h2>
+    <section class="card">
+      <div class="row gap update-row">
+        <div class="grow"><b>My Care</b><small class="muted" data-ver>Version …</small></div>
+        <button class="btn btn-primary" data-check-update>${icon('download', '', 18)} Check for update</button>
+      </div>
+      <div class="update-status tiny muted" data-update-status>New versions are checked automatically when you open the app.</div>
+    </section>
+
     <h2 class="section-title">About</h2>
     <section class="card about">
-      <div class="row gap"><img src="img/icon.png" width="56" height="56" alt=""/><div><b>My Care</b><small class="muted">Version 1.0 · made with love</small></div></div>
+      <div class="row gap"><img src="img/icon.png" width="56" height="56" alt=""/><div><b>My Care</b><small class="muted"><span data-ver-short>Version 1.0</span> · made with love</small></div></div>
       <p class="tiny"><b>Medical disclaimer.</b> My Care provides general pregnancy information, reminders and tracking tools for personal use. It is not a medical device and does not provide medical advice, diagnosis or treatment. Baby sizes and milestones are approximate averages. Always follow the advice of your doctor, midwife or pharmacist, and never change or stop a medicine without asking them. If you have bleeding, severe pain, severe headache, fluid leaking, fever, or notice your baby moving less than usual, contact your doctor or maternity unit immediately or call your local emergency number.</p>
       <p class="tiny muted">Fonts: Nunito & Fraunces (SIL Open Font License).</p>
     </section>
   </div>`;
 
   el.querySelector('[data-back]').addEventListener('click', () => ctx.go('more'));
+  getAppInfo().then(info => {
+    const label = info.native ? `Version ${info.version} (build ${info.build})` : 'Web preview (no version)';
+    el.querySelector('[data-ver]').textContent = label;
+    el.querySelector('[data-ver-short]').textContent = info.native ? `Version ${info.version}` : 'Web preview';
+  });
+  el.querySelector('[data-check-update]').addEventListener('click', async e => {
+    const btn = e.currentTarget, st = el.querySelector('[data-update-status]');
+    btn.disabled = true; const old = btn.innerHTML; btn.textContent = 'Checking…';
+    st.textContent = 'Looking for a new version…';
+    const r = await checkForUpdate();
+    btn.disabled = false; btn.innerHTML = old;
+    if (r.status === 'available') {
+      st.innerHTML = `<b class="accent">Version ${esc(r.latest.version)} is available!</b>`;
+      showUpdateSheet(r);
+    } else if (r.status === 'latest') {
+      st.textContent = `You have the latest version ✓ (newest is ${r.latest.version}).`;
+      toast('You’re up to date 💗', { icon: 'check' });
+    } else {
+      st.textContent = r.message;
+    }
+  });
   el.querySelectorAll('[data-p]').forEach(i => i.addEventListener('change', () => { pr[i.dataset.p] = i.value.trim(); save('profile'); toast('Saved'); }));
   el.querySelector('[data-due]').addEventListener('change', e => {
     if (!e.target.value) return;

@@ -20,3 +20,8 @@ android/local.properties
 
 # Keep the Gradle wrapper (needed by CI)
 !android/gradle/wrapper/gradle-wrapper.jar
+
+# Signing key — NEVER commit (stored as GitHub secrets instead)
+signing/
+*.keystore
+*.jks

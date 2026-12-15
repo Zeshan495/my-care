@@ -764,3 +764,15 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 @keyframes updPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
 .update-steps { margin: 6px 0 16px; padding-left: 20px; line-height: 1.7; }
 .update-sheet .btn + .btn { margin-top: 10px; }
+.made-by { margin: 14px 0 4px; padding: 12px 14px; border-radius: 16px; text-align: center; background: var(--primary-soft); color: var(--primary-ink); font-size: 15px; }
+.made-by b { font-weight: 800; }
+
+/* signature on Home */
+.made-with-love { display: flex; align-items: center; gap: 12px; margin: 22px 4px 6px; }
+.made-with-love p { margin: 0; flex: none; font-size: 15px; color: var(--muted); letter-spacing: .1px; text-align: center; }
+.made-with-love b { color: var(--text); font-weight: 800; }
+.made-with-love .mwl-name { font-family: 'Fraunces', serif; font-weight: 600; font-size: 17px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.mwl-line { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--primary-a18), transparent); }
+.mwl-heart { display: inline-block; animation: mwlBeat 1.6s ease-in-out infinite; transform-origin: center; }
+@keyframes mwlBeat { 0%, 100% { transform: scale(1); } 12% { transform: scale(1.25); } 24% { transform: scale(1); } 36% { transform: scale(1.18); } 50% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .mwl-heart { animation: none; } }

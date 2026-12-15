@@ -130,6 +130,12 @@ export function render(el, ctx) {
     </section>
 
     <p class="disclaimer">${icon('info', '', 14)} My Care offers general information and reminders. It is not medical advice — always follow your doctor’s guidance.</p>
+
+    <footer class="made-with-love" aria-label="Made by Zeshan with love for Alisha">
+      <span class="mwl-line"></span>
+      <p>Made by <b>Zeshan</b> with <span class="mwl-heart" aria-hidden="true">❤️</span> for <b class="mwl-name">Alisha</b></p>
+      <span class="mwl-line"></span>
+    </footer>
   </div>`;
 
   animateRings(el);

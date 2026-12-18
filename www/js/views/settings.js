@@ -61,10 +61,10 @@ export function render(el, ctx) {
       </div>
       <p class="field-label group-label">Voice</p>
       <label class="switch-row"><span><b>Speak my reminders</b><small>When My Care is open, a calm voice says which medicine is due</small></span><input type="checkbox" class="switch" data-snd="voiceOn" ${s.voiceOn ? 'checked' : ''}/></label>
-      <label class="switch-row"><span><b>Good-morning hello</b><small>A short spoken hello the first time you open the app each day</small></span><input type="checkbox" class="switch" data-snd="dailyGreeting" ${s.dailyGreeting ? 'checked' : ''}/></label>
       <label class="switch-row"><span><b>Breathing coach voice</b><small>Says “breathe in… hold… breathe out”</small></span><input type="checkbox" class="switch" data-snd="breathVoice" ${s.breathVoice ? 'checked' : ''}/></label>
       <p class="field-label group-label">Sounds</p>
       <label class="switch-row"><span><b>App sounds</b><small>A soft chime when you take a medicine, plus gentle water and kick sounds</small></span><input type="checkbox" class="switch" data-snd="sounds" ${s.sounds ? 'checked' : ''}/></label>
+      <label class="switch-row"><span><b>Tap sounds</b><small>A soft tap when you press buttons and tabs</small></span><input type="checkbox" class="switch" data-snd="tapSound" ${s.tapSound !== false ? 'checked' : ''}/></label>
       <label class="vol-row"><span>${icon('volume', '', 20)}</span><input type="range" min="0" max="100" step="5" value="${Math.round((s.volume ?? .8) * 100)}" data-vol aria-label="App volume"/><b data-vol-val>${Math.round((s.volume ?? .8) * 100)}%</b></label>
       <div class="field-label">Voice speed</div>
       <div class="seg seg-3">${[[0.85, 'Slow'], [1.0, 'Normal'], [1.15, 'Fast']].map(([r, l]) => `<button class="${Math.abs((s.voiceRate ?? 1) - r) < .01 ? 'on' : ''}" data-rate="${r}">${l}</button>`).join('')}</div>

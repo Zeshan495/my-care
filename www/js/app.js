@@ -8,7 +8,7 @@ import { todayKey } from './pregnancy.js';
 import { showOnboarding } from './views/onboarding.js';
 import { autoCheckForUpdate, initUpdater } from './update.js';
 import { sfx } from './sound.js';
-import { speak, medicinePhrase, allDonePhrase, greetingPhrase } from './voice.js';
+import { speak, medicinePhrase, allDonePhrase } from './voice.js';
 import { slotLabel } from './meds.js';
 import * as sounds from './views/sounds.js';
 
@@ -214,37 +214,6 @@ window.addEventListener('mycare:taken', (e) => {
   }
 });
 
-// A short spoken hello on the first open of the day (after 5 am). At most once a day: the day is
-// claimed in both storages *before* speaking, so resume / reload / live updates can't repeat it.
-const GREET_KEY = 'mycare.greeted';
-let greetArmed = false;
-function greetedToday() {
-  const d = todayKey();
-  try { if (localStorage.getItem(GREET_KEY) === d) return true; } catch {}
-  return state.settings.greetedOn === d;
-}
-function claimGreeting() {
-  if (greetedToday()) return false;
-  const d = todayKey();
-  try { localStorage.setItem(GREET_KEY, d); } catch {}
-  state.settings.greetedOn = d; save('profile');
-  return true;
-}
-function dailyGreeting() {
-  const s = state.settings;
-  if (greetArmed || !s.dailyGreeting || s.sounds === false || s.voiceOn === false) return;
-  if (new Date().getHours() < 5 || greetedToday()) return;
-  greetArmed = true;
-  const go = () => {
-    greetArmed = false;
-    if (!state.settings.dailyGreeting || !claimGreeting()) return;
-    speak(greetingPhrase(new Date()));
-  };
-  // browsers need a tap before audio; native apps can speak straight away
-  if (native()) setTimeout(go, 1800);
-  else window.addEventListener('pointerdown', () => setTimeout(go, 300), { once: true });
-}
-
 // ---------------- boot ----------------
 async function boot() {
   try { await load(); } catch (e) { console.error('load failed', e); }
@@ -291,8 +260,6 @@ function start() {
     onWebNotify: (title, body) => toast(`${title} — ${body}`, { icon: 'bell', ms: 5000 }),
   }).then(() => syncAll()).catch(e => console.warn('notif init', e));
 
-  dailyGreeting();
-
   // quietly look for a newer version on GitHub (at most every 12 h)
   setTimeout(() => autoCheckForUpdate().catch(() => {}), 5000);
 
@@ -320,7 +287,6 @@ function setupNativeListeners() {
         if (!started) return;
         if (Date.now() - lastResume > 60000) { lastResume = Date.now(); resync(); }
         if (current) ctx.refresh();
-        dailyGreeting(); // a new day while the app stayed in memory (guarded: once a day)
       });
     } catch (e) { console.warn('App listeners', e); }
   } else {

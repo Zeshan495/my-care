@@ -113,6 +113,7 @@ function noiseBurst({ t = 0, dur = 0.3, gain = 0.1, type = 'bandpass', f = 1000,
 //  • speech waits for a ringing effect to settle (see fxRemainingMs) instead of talking over it.
 const DEDUPE_MS = 250;
 const lastFx = {};
+let lastAnyFx = -1e9, lastTap = -1e9;
 let currentFx = null; // { name, dry, wet, until }
 
 function fxBus() {
@@ -135,6 +136,7 @@ function play(name, len, fn) {
   const t = now();
   if (t - (lastFx[name] || -1e9) < DEDUPE_MS) return false;
   lastFx[name] = t;
+  lastAnyFx = t;
   if (currentFx && currentFx.until > t) cut(currentFx);
   const bus = fxBus();
   currentFx = { name, ...bus, until: t + len * 1000 };
@@ -222,6 +224,7 @@ export function duck(onOff) {
 
 // ---------- baby heartbeat (a simulated doppler-style heartbeat) ----------
 export function startHeartbeat(bpm = 145, onBeat) {
+  noteSound();
   if (!ensure()) return;
   unlock();
   const chain = longChain(0);
@@ -289,6 +292,7 @@ export const CALM = [
 export const calmPlaying = () => (long?.kind === 'calm' ? long.id : null);
 
 export function playCalm(id) {
+  noteSound();
   if (!ensure()) return;
   unlock();
   const chain = longChain(LULLABIES[id] ? 0.9 : 0);
@@ -373,6 +377,7 @@ function ambient(id, bus) {
  */
 let lastPreview = { kind: null, at: 0 };
 export function previewAlarm(kind) {
+  noteSound();
   const t = now();
   if (lastPreview.kind === kind && t - lastPreview.at < 600) return;
   lastPreview = { kind, at: t };
@@ -409,3 +414,31 @@ function previewSynth(id = 'default') {
   }, chain);
 }
 export const stopPreview = () => stopLong('preview');
+
+
+// ---------- tap sound (replaces vibration on taps) ----------
+/** Marks that something audible just started (speech, previews, calm sounds) so the tap sound steps aside. */
+export function noteSound() { lastAnyFx = now(); }
+
+// A soft, rounded "tock". It is played a moment after the tap so that, if the tap itself makes
+// a sound (medicine chime, water drop, kick pop, …), the tap sound is skipped — never two at once.
+export function tapSound() {
+  if (S().tapSound === false) return;
+  setTimeout(() => {
+    if (!on()) return;
+    const t = now();
+    if (t - lastTap < 90) return;          // one tap, one sound (labels fire two clicks)
+    if (t - lastAnyFx < 160) return;       // the tap already made its own sound
+    lastTap = t;
+    const t0 = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(1050, t0); o.frequency.exponentialRampToValueAtTime(680, t0 + 0.045);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.05, t0 + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.06);
+    o.connect(g); g.connect(master);
+    o.start(t0); o.stop(t0 + 0.08);
+    try { window.dispatchEvent(new CustomEvent('mycare:tap')); } catch {}
+  }, 0);
+}

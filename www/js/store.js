@@ -63,7 +63,7 @@ export function defaultState() {
       alarmSound: 'voice',       // 'voice' | 'chime' | 'bells' | 'default'
       voiceOn: true,             // speak medicine reminders when the app is open
       voiceRate: 1.0,            // speech speed
-      dailyGreeting: true,       // short spoken hello on first open of the day (no numbers)
+      tapSound: true,            // soft tap sound on buttons & tabs (instead of vibration)
       soundsV2: true,            // sound system v2 applied (see migrateSettings)
       breathVoice: true,         // spoken breathing coach
       calmTimer: 30,             // minutes; 0 = off

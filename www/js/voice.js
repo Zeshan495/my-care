@@ -1,7 +1,7 @@
 // voice.js — spoken words using the phone's own text-to-speech
 // (@capacitor-community/text-to-speech on Android, speechSynthesis in a browser).
 import { state } from './store.js';
-import { duck, fxRemainingMs, stopPreview } from './sound.js';
+import { duck, fxRemainingMs, stopPreview, noteSound } from './sound.js';
 
 const TTS = () => window.Capacitor?.Plugins?.TextToSpeech;
 const native = () => !!window.Capacitor?.isNativePlatform?.() && !!TTS();
@@ -31,6 +31,7 @@ export async function speak(text, opts = {}) {
   const t = Date.now();
   if (key === last.key && t - last.at < (opts.repeatMs ?? REPEAT_MS)) return;
   last = { key, at: t };
+  noteSound(); // this tap makes speech, so no tap sound on top
   const my = ++gen;
   if (speaking) await hardStop();
   if (my !== gen) return;

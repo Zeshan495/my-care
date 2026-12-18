@@ -6,6 +6,7 @@ import { getPregnancy, ymd, addDays, parseYmd, fmtDate, todayKey } from '../preg
 import { QUICK_FOODS, MEALS, nutritionFor } from '../data/nutrition.js';
 import { DOCTOR_NOTE } from '../data/growth.js';
 import { glassSVG } from './home.js';
+import { sfx } from '../sound.js';
 
 let dayKey = null;
 let tab = 'enjoy';
@@ -83,7 +84,8 @@ export function render(el, ctx) {
     const cur = state.water[dayKey] || 0;
     state.water[dayKey] = i < cur ? i : i + 1;
     if (state.water[dayKey] === goal && i + 1 > cur) toast('Water goal reached! 💧', { icon: 'drop' });
-    save('logs'); haptic(); ctx.refresh();
+    if (state.water[dayKey] > cur) sfx.drop(); else sfx.undo();
+    save('logs'); haptic('Medium'); ctx.refresh();
   }));
   el.querySelector('[data-water-rem]').addEventListener('change', e => {
     state.settings.waterReminders = e.target.checked; save('profile'); ctx.resync();

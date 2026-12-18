@@ -6,6 +6,7 @@ import { getPregnancy, MONTH_WEEKS } from '../pregnancy.js';
 import { MONTHS, FRUITS, weekInfo, DOCTOR_NOTE } from '../data/growth.js';
 import { wombSVG } from '../art/baby.js';
 import { fruitSVG } from '../art/fruit.js';
+import { sfx, startHeartbeat, stopHeartbeat, heartbeatPlaying, stopCalm } from '../sound.js';
 
 let sel = null;        // selected month
 let selWeek = null;    // selected week for weekly detail
@@ -28,6 +29,16 @@ export function render(el, ctx) {
       <div class="stage-art" data-art></div>
       <button class="stage-arrow right" data-next aria-label="Next month">${icon('right')}</button>
       <div class="swipe-hint">${icon('left', '', 14)} swipe ${icon('right', '', 14)}</div>
+    </section>
+    <section class="card hb-card" data-hb-card>
+      <button class="hb-btn" data-hb aria-label="Listen to a baby heartbeat">
+        <span class="hb-heart">${icon('heart', '', 30)}</span>
+      </button>
+      <div class="hb-text">
+        <b data-hb-title>Listen to a baby’s heartbeat</b>
+        <small data-hb-sub>A baby’s heart beats about 110–160 times a minute — roughly twice as fast as yours. Tap to hear what that sounds like.</small>
+      </div>
+      <span class="hb-bpm" data-hb-bpm hidden>145<small>bpm</small></span>
     </section>
     <div data-month-body></div>
     <div data-week-body></div>
@@ -112,7 +123,7 @@ export function render(el, ctx) {
     m = Math.min(9, Math.max(1, m));
     if (m === sel) return;
     dir = dir ?? (m > sel ? 1 : -1);
-    sel = m; haptic(); paintMonth(dir);
+    sel = m; haptic(); sfx.whoosh(); paintMonth(dir);
   }
 
   el.querySelectorAll('.month-pill').forEach(b => b.addEventListener('click', () => setMonth(+b.dataset.m)));
@@ -134,7 +145,29 @@ export function render(el, ctx) {
 
   paintMonth(0);
   paintWeek();
+
+  // simulated heartbeat (not a real recording or measurement)
+  const hbBtn = el.querySelector('[data-hb]'), hbCard = el.querySelector('[data-hb-card]');
+  const setHb = (playing) => {
+    hbCard.classList.toggle('playing', playing);
+    el.querySelector('[data-hb-title]').textContent = playing ? 'Ba-dum, ba-dum… 💗' : 'Listen to a baby’s heartbeat';
+    el.querySelector('[data-hb-sub]').textContent = playing ? 'A gentle simulation of a baby’s heartbeat, like the sound on a doppler at your check-up. Tap to stop.' : 'A baby’s heart beats about 110–160 times a minute — roughly twice as fast as yours. Tap to hear what that sounds like.';
+    el.querySelector('[data-hb-bpm]').hidden = !playing;
+  };
+  hbBtn.addEventListener('click', () => {
+    haptic('Medium');
+    if (heartbeatPlaying()) { stopHeartbeat(); setHb(false); return; }
+    stopCalm();
+    const bpm = 140 + Math.round(Math.random() * 10);
+    el.querySelector('[data-hb-bpm]').firstChild.textContent = bpm;
+    const heart = el.querySelector('.hb-heart');
+    startHeartbeat(bpm, () => { heart.classList.remove('beat'); void heart.offsetWidth; heart.classList.add('beat'); });
+    setHb(true);
+  });
+  setHb(heartbeatPlaying());
 }
+
+export function destroy() { stopHeartbeat(); }
 
 function monthOfWeek(w) { for (let m = 1; m <= 9; m++) if (w <= MONTH_WEEKS[m][1]) return m; return 9; }
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }

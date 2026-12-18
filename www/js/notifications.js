@@ -11,6 +11,15 @@ export const isNative = () => !!window.Capacitor?.isNativePlatform?.() && !!LN()
 const SMALL_ICON = 'ic_stat_mycare';
 const ICON_COLOR = '#E85D8E';
 const CH_MED = 'medicine_alarms', CH_GENTLE = 'gentle_reminders', CH_APPT = 'appointments';
+// One channel per alarm sound (Android fixes a channel's sound once it is created).
+export const ALARM_SOUNDS = {
+  voice: { channel: 'med_voice_v1', sound: 'mycare_voice.wav', label: 'Spoken reminder', sub: 'A voice says it’s medicine time' },
+  chime: { channel: 'med_chime_v1', sound: 'mycare_chime.wav', label: 'Gentle chime', sub: 'Soft rising bells' },
+  bells: { channel: 'med_bells_v1', sound: 'mycare_bells.wav', label: 'Music box', sub: 'A tiny lullaby' },
+  default: { channel: CH_MED, sound: null, label: 'Phone’s default', sub: 'Your usual notification sound' },
+};
+export const medChannel = () => (ALARM_SOUNDS[state.settings.alarmSound] || ALARM_SOUNDS.voice).channel;
+const medSound = () => (ALARM_SOUNDS[state.settings.alarmSound] || ALARM_SOUNDS.voice).sound || undefined; // for Android 7 and older
 export const TEST_ID = 99999;
 const SNOOZE_BASE = 9000000;
 const MANAGED_MAX = 9000000;
@@ -27,6 +36,10 @@ export async function initNotifications(h = {}) {
   const ln = LN();
   try {
     await ln.createChannel({ id: CH_MED, name: 'Medicine alarms', description: 'Reminders to take your medicines on time', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: ICON_COLOR });
+    for (const [k, a] of Object.entries(ALARM_SOUNDS)) {
+      if (!a.sound) continue;
+      await ln.createChannel({ id: a.channel, name: `Medicine alarms · ${a.label}`, description: 'Reminders to take your medicines on time', importance: 5, visibility: 1, vibration: true, lights: true, lightColor: ICON_COLOR, sound: a.sound });
+    }
     await ln.createChannel({ id: CH_APPT, name: 'Appointments', description: 'Doctor appointment reminders', importance: 4, visibility: 1, vibration: true, lights: true, lightColor: ICON_COLOR });
     await ln.createChannel({ id: CH_GENTLE, name: 'Gentle reminders', description: 'Water and daily motivation', importance: 3, visibility: 1, vibration: false });
   } catch (e) { console.warn('createChannel failed', e); }
@@ -39,6 +52,7 @@ export async function initNotifications(h = {}) {
   try {
     await ln.addListener('localNotificationActionPerformed', (ev) => onAction(ev));
     await ln.addListener('localNotificationReceived', (n) => handlers.onReceived?.(n));
+    // Older channels from before the sound choice existed are kept for "Phone's default".
   } catch (e) { console.warn('addListener failed', e); }
 }
 
@@ -50,7 +64,7 @@ async function onAction(ev) {
     if (extra.type === 'med') {
       if (action === 'taken') handlers.onTaken?.(extra.medId, extra.slot, extra.date);
       else if (action === 'snooze') { await snooze(n, 10); handlers.onSnoozed?.(extra); }
-      else handlers.onOpen?.('meds');
+      else { handlers.onOpen?.('meds'); handlers.onMedTap?.(n); }
     } else if (extra.type === 'appt') handlers.onOpen?.('appointments');
     else if (extra.type === 'water') handlers.onOpen?.('food');
     else if (extra.type === 'motivation') handlers.onOpen?.('motivation');
@@ -98,7 +112,7 @@ function medNotification(med, slot, i, extra = {}) {
     title: `Time for ${med.name} 💊`,
     body: `${dose}${label} (${fmtTime(time)})${med.notes ? ' — ' + med.notes : ''}`,
     largeBody: `${dose}${label} at ${fmtTime(time)}.${med.notes ? '\n' + med.notes : ''}\nYou're doing a wonderful job taking care of you and your baby.`,
-    channelId: CH_MED,
+    channelId: medChannel(), sound: medSound(),
     actionTypeId: 'MED_ACTIONS',
     smallIcon: SMALL_ICON,
     iconColor: ICON_COLOR,
@@ -225,7 +239,7 @@ async function doSync({ force = false } = {}) {
 export async function testAlarm() {
   const n = {
     id: TEST_ID, title: 'My Care test alarm 💗', body: 'Your medicine reminders are working. Tap “Taken ✓” to try the buttons.',
-    channelId: CH_MED, actionTypeId: 'MED_ACTIONS', smallIcon: SMALL_ICON, iconColor: ICON_COLOR, autoCancel: true,
+    channelId: medChannel(), sound: medSound(), actionTypeId: 'MED_ACTIONS', smallIcon: SMALL_ICON, iconColor: ICON_COLOR, autoCancel: true,
     extra: { type: 'test' }, schedule: { at: new Date(Date.now() + 5000), allowWhileIdle: true },
   };
   if (isNative()) { await LN().schedule({ notifications: [n] }); return true; }
@@ -238,7 +252,7 @@ export async function snooze(n, minutes = 10) {
   const at = new Date(Date.now() + minutes * 60000);
   const copy = {
     id, title: (n.title || 'Medicine reminder').replace(/^(Snoozed: )?/, 'Snoozed: '), body: n.body || '',
-    channelId: CH_MED, actionTypeId: 'MED_ACTIONS', smallIcon: SMALL_ICON, iconColor: ICON_COLOR, autoCancel: true,
+    channelId: medChannel(), sound: medSound(), actionTypeId: 'MED_ACTIONS', smallIcon: SMALL_ICON, iconColor: ICON_COLOR, autoCancel: true,
     extra: { ...(n.extra || {}), snoozed: true }, schedule: { at, allowWhileIdle: true },
   };
   if (isNative()) await LN().schedule({ notifications: [copy] });

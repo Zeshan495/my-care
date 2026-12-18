@@ -57,6 +57,16 @@ export function defaultState() {
       motivationTime: '08:30',
       apptNotif: true,
       units: 'kg',
+      // sounds & voice
+      sounds: true,              // in-app sound effects
+      tapSounds: true,           // soft tick on taps
+      volume: 0.8,               // 0..1 in-app volume
+      alarmSound: 'voice',       // 'voice' | 'chime' | 'bells' | 'default'
+      voiceOn: true,             // speak medicine reminders when the app is open
+      voiceRate: 1.0,            // speech speed
+      dailyGreeting: true,       // spoken good-morning on first open of the day
+      breathVoice: true,         // spoken breathing coach
+      calmTimer: 30,             // minutes; 0 = off
     },
     medicines: [],
     nextNid: 1,

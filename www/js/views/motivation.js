@@ -4,6 +4,8 @@ import { icon } from '../icons.js';
 import { esc, haptic, toast, pageHeader } from '../ui.js';
 import { dayIndex, fmtTime } from '../pregnancy.js';
 import { AFFIRMATIONS, affirmationFor } from '../data/affirmations.js';
+import { sfx } from '../sound.js';
+import { speak } from '../voice.js';
 
 let offset = 0;
 
@@ -23,6 +25,7 @@ export function render(el, ctx) {
         ${offset !== 0 ? `<button class="btn btn-glass-light btn-sm" data-today>Back to today</button>` : `<span class="affirm-count">${n} / ${AFFIRMATIONS.length}</span>`}
         <button class="icon-btn glass-light" data-step="1" aria-label="Next">${icon('right')}</button>
       </div>
+      <button class="btn btn-glass-light btn-sm read-aloud" data-read>${icon('volume', '', 18)} Read it to me</button>
     </section>
     <button class="btn btn-primary btn-lg block" data-go="breathe">${icon('wind', '', 20)} Breathe with me</button>
 
@@ -42,6 +45,7 @@ export function render(el, ctx) {
   el.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => { offset += +b.dataset.step; haptic(); ctx.refresh(); }));
   el.querySelector('[data-today]')?.addEventListener('click', () => { offset = 0; ctx.refresh(); });
   el.querySelector('[data-go]').addEventListener('click', () => ctx.go('breathe'));
+  el.querySelector('[data-read]').addEventListener('click', () => { haptic(); sfx.open(); speak(text, { force: true, interrupt: true, rate: 0.92 }); });
   el.querySelector('[data-notif]').addEventListener('change', e => {
     state.settings.motivationNotif = e.target.checked; save('profile'); ctx.resync(); ctx.refresh();
     toast(e.target.checked ? `Daily motivation at ${fmtTime(state.settings.motivationTime)} 🌸` : 'Morning motivation off');

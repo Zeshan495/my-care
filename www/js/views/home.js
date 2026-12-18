@@ -8,6 +8,7 @@ import { affirmationFor } from '../data/affirmations.js';
 import { fruitSVG } from '../art/fruit.js';
 import { wombSVG } from '../art/baby.js';
 import { dosesFor, toggleTaken, nextDose, slotLabel } from '../meds.js';
+import { sfx } from '../sound.js';
 
 function countdown(min) {
   const now = new Date();
@@ -125,7 +126,7 @@ export function render(el, ctx) {
 
     <h2 class="section-title">Quick actions</h2>
     <section class="quick-grid">
-      ${[['kicks', 'foot', 'Kick counter', 'c1'], ['weight', 'scale', 'Weight', 'c2'], ['appointments', 'stethoscope', 'Appointments', 'c3'], ['journal', 'book', 'Journal', 'c4'], ['bag', 'bag', 'Hospital bag', 'c5'], ['breathe', 'wind', 'Breathe', 'c6']]
+      ${[['kicks', 'foot', 'Kick counter', 'c1'], ['weight', 'scale', 'Weight', 'c2'], ['appointments', 'stethoscope', 'Appointments', 'c3'], ['journal', 'book', 'Journal', 'c4'], ['bag', 'bag', 'Hospital bag', 'c5'], ['sounds', 'music', 'Calm sounds', 'c6']]
         .map(([k, ic, l, c]) => `<button class="quick ${c}" data-go="${k}"><span class="q-ic">${icon(ic, '', 24)}</span><span>${l}</span></button>`).join('')}
     </section>
 
@@ -153,7 +154,8 @@ export function render(el, ctx) {
     const cur = state.water[k] || 0;
     state.water[k] = i < cur ? i : i + 1;
     if (i + 1 > cur && state.water[k] === goal) toast('Water goal reached! 💧', { icon: 'drop' });
-    save('logs'); haptic(); ctx.refresh();
+    if (state.water[k] > cur) sfx.drop(); else sfx.undo();
+    save('logs'); haptic('Medium'); ctx.refresh();
   }));
 }
 

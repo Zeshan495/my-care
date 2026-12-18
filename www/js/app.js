@@ -7,6 +7,10 @@ import { setTaken, pruneOldDoses } from './meds.js';
 import { todayKey } from './pregnancy.js';
 import { showOnboarding } from './views/onboarding.js';
 import { autoCheckForUpdate } from './update.js';
+import { sfx, unlock } from './sound.js';
+import { speak, medicinePhrase, praisePhrase, allDonePhrase, greetingPhrase } from './voice.js';
+import { slotLabel } from './meds.js';
+import * as sounds from './views/sounds.js';
 
 import * as home from './views/home.js';
 import * as growth from './views/growth.js';
@@ -22,7 +26,7 @@ import * as journal from './views/journal.js';
 import * as bag from './views/bag.js';
 import * as settings from './views/settings.js';
 
-const VIEWS = { home, growth, meds, food, more, motivation, breathe, kicks, weight, appointments, journal, bag, settings };
+const VIEWS = { home, growth, meds, food, more, motivation, breathe, kicks, weight, appointments, journal, bag, settings, sounds };
 const TABS = [
   { key: 'home', label: 'Home', icon: 'home' },
   { key: 'growth', label: 'Baby', icon: 'baby' },
@@ -30,7 +34,7 @@ const TABS = [
   { key: 'food', label: 'Food', icon: 'bowl' },
   { key: 'more', label: 'More', icon: 'grid' },
 ];
-const TAB_OF = { motivation: 'more', breathe: 'more', kicks: 'more', weight: 'more', appointments: 'more', journal: 'more', bag: 'more', settings: 'more' };
+const TAB_OF = { motivation: 'more', breathe: 'more', kicks: 'more', weight: 'more', appointments: 'more', journal: 'more', bag: 'more', settings: 'more', sounds: 'more' };
 const TAB_ORDER = TABS.map(t => t.key);
 
 let current = null;       // { name, el, mod }
@@ -149,6 +153,53 @@ export const ctx = {
   current: () => current?.name,
 };
 
+// ---------------- sounds & voice wiring ----------------
+function speakForNotification(n, delay = 0) {
+  const ex = n?.extra || {};
+  let text = null;
+  if (ex.type === 'med') {
+    const med = state.medicines.find(m => m.id === ex.medId);
+    if (!med) return;
+    text = medicinePhrase({ name: med.name, dose: med.dose, when: med.slots?.[ex.slot] ? slotLabel(med.slots[ex.slot]) : '' });
+  } else if (ex.type === 'test') {
+    text = medicinePhrase({ name: 'test medicine', dose: 'one tablet', when: 'after breakfast' }) + ' Your voice reminders are working.';
+  } else if (ex.type === 'appt') {
+    text = `${n.title || 'Appointment reminder'}`.replace(/[🩺💊🌸💧]/gu, '');
+  }
+  if (text) setTimeout(() => speak(text), delay);
+}
+
+// celebrate & praise when doses are marked taken (fired by meds.js)
+window.addEventListener('mycare:taken', (e) => {
+  const { taken, allDone } = e.detail || {};
+  if (!taken) { sfx.undo(); return; }
+  if (allDone) {
+    sfx.celebrate(); haptic('Heavy');
+    import('./ui.js').then(u => u.confetti?.());
+    speak(allDonePhrase());
+  } else {
+    sfx.success();
+    speak(praisePhrase());
+  }
+});
+
+// spoken greeting on the first open of the day (after 5 am)
+function dailyGreeting() {
+  const s = state.settings;
+  if (!s.dailyGreeting || s.sounds === false || s.voiceOn === false) return;
+  const now = new Date();
+  if (now.getHours() < 5) return;
+  const key = 'mycare.greeted';
+  try { if (localStorage.getItem(key) === todayKey()) return; } catch {}
+  const go = () => {
+    try { localStorage.setItem(key, todayKey()); } catch {}
+    setTimeout(() => { sfx.open(); speak(greetingPhrase(now)); }, 400);
+  };
+  // browsers need a tap before audio; native apps can speak straight away
+  if (Cap()?.isNativePlatform?.()) setTimeout(go, 1400);
+  else window.addEventListener('pointerdown', go, { once: true });
+}
+
 // ---------------- boot ----------------
 async function boot() {
   try { await load(); } catch (e) { console.error('load failed', e); }
@@ -182,11 +233,19 @@ function start() {
       toast('Marked as taken. Well done! 💗', { icon: 'check' });
       if (current) ctx.refresh();
     },
+    onMedTap: (n) => speakForNotification(n, 600),
     onSnoozed: () => toast('Snoozed for 10 minutes', { icon: 'clock' }),
     onOpen: (where) => { if (VIEWS[where]) go(where); },
-    onReceived: () => { if (current && ['home', 'meds'].includes(current.name)) ctx.refresh(); },
+    onReceived: (n) => {
+      if (current && ['home', 'meds'].includes(current.name)) ctx.refresh();
+      // the alarm sound plays first; then the voice says which medicine
+      const wait = { voice: 6500, bells: 5200, chime: 4300 }[state.settings.alarmSound] ?? 1500;
+      speakForNotification(n, wait);
+    },
     onWebNotify: (title, body) => toast(`${title} — ${body}`, { icon: 'bell', ms: 5000 }),
   }).then(() => syncAll()).catch(e => console.warn('notif init', e));
+
+  dailyGreeting();
 
   // quietly look for a newer version on GitHub (at most every 12 h)
   setTimeout(() => autoCheckForUpdate().catch(() => {}), 5000);

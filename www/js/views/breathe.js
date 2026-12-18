@@ -1,6 +1,9 @@
 // breathe.js — calming guided breathing (inhale 4s · hold 2s · exhale 6s).
 import { icon } from '../icons.js';
+import { state } from '../store.js';
 import { haptic } from '../ui.js';
+import { sfx } from '../sound.js';
+import { speak, stopSpeaking } from '../voice.js';
 
 const PHASES = [
   { key: 'in', label: 'Breathe in', sub: 'slowly, through your nose', ms: 4000 },
@@ -41,7 +44,10 @@ function setPhase() {
   c.dataset.phase = p.key;
   root.querySelector('[data-label]').textContent = p.label;
   root.querySelector('[data-sub]').textContent = p.sub;
-  if (p.key !== 'hold') haptic('Light');
+  if (p.key !== 'hold') haptic('Medium');
+  const secs = p.ms / 1000;
+  if (p.key === 'in') sfx.breathIn(secs); else if (p.key === 'out') sfx.breathOut(secs); else sfx.breathHold();
+  if (state.settings.breathVoice && (cycles < 3 || phase === 0 && cycles % 4 === 0)) speak(p.label, { interrupt: true, rate: 0.82, pitch: 1.0 });
   timer = setTimeout(() => {
     phase = (phase + 1) % PHASES.length;
     if (phase === 0) { cycles++; const cy = root.querySelector('[data-cycles]'); if (cy) cy.textContent = `${cycles} calm breath${cycles === 1 ? '' : 's'} 🌸`; }
@@ -66,4 +72,4 @@ function stop() {
   const b = root.querySelector('[data-toggle]'); if (b) b.innerHTML = `${icon('play', '', 20)} Start`;
 }
 
-export function destroy() { stop(); root = null; }
+export function destroy() { stop(); stopSpeaking(); root = null; }

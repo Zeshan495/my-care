@@ -1,4 +1,5 @@
 // ui.js — small UI helpers: escaping, toasts, bottom sheets, dialogs, haptics.
+import { sfx } from './sound.js';
 import { icon } from './icons.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -9,6 +10,7 @@ export function esc(s) {
 }
 
 export function haptic(style = 'Light') {
+  if (style === 'Light') sfx.tap();
   try {
     const H = window.Capacitor?.Plugins?.Haptics;
     if (H && window.Capacitor.isNativePlatform()) { H.impact({ style }); return; }
@@ -136,4 +138,26 @@ export async function downloadText(filename, text) {
     setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
     return true;
   } catch { return false; }
+}
+
+
+/** A little shower of hearts & petals for big moments. */
+export function confetti(count = 46) {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const box = document.createElement('div');
+  box.className = 'confetti';
+  const glyphs = ['💗', '🌸', '✨', '💖', '🌷', '⭐'];
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement('span');
+    p.textContent = glyphs[i % glyphs.length];
+    p.style.left = Math.random() * 100 + '%';
+    p.style.fontSize = 14 + Math.random() * 16 + 'px';
+    p.style.animationDelay = Math.random() * 0.7 + 's';
+    p.style.animationDuration = 2.2 + Math.random() * 1.6 + 's';
+    p.style.setProperty('--drift', (Math.random() * 120 - 60) + 'px');
+    p.style.setProperty('--spin', (Math.random() * 540 - 270) + 'deg');
+    box.appendChild(p);
+  }
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 4600);
 }

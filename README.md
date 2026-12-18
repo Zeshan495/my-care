@@ -65,3 +65,12 @@ My Care gives general pregnancy information, reminders and tracking tools for pe
 - leaking fluid
 - fever
 - fewer baby movements than usual
+
+## Sounds & voice
+
+- **Medicine alarm sounds:** spoken reminder, gentle chime, music box, or the phone's default (Settings → Sounds & voice). Each one has its own Android notification channel.
+- **Spoken alarm:** run `./make_voice.sh` on a Mac to record the voice alarm with macOS's built-in voices, or `./make_voice.sh --file my-recording.m4a` to use your own recording. Commit and push afterwards.
+- **In-app voice** (phone text-to-speech): names the medicine when an alarm arrives while the app is open, praises each dose, celebrates when all of today's doses are taken, gives a daily good-morning with the week and baby's size, coaches breathing, and reads affirmations aloud.
+- **Calm sounds:** an original lullaby plus Brahms' lullaby and Twinkle Twinkle (both public domain), womb sounds, rain, ocean and white noise, with a sleep timer. All of it is synthesized live with the Web Audio API.
+- **Baby heartbeat:** a simulated doppler-style heartbeat on the Baby Growth screen. It is not a real recording or a measurement.
+- Sound files are generated with `python3 tools/make_sounds.py`.

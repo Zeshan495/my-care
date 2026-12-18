@@ -3,6 +3,7 @@ import { state, save } from '../store.js';
 import { icon } from '../icons.js';
 import { esc, haptic, toast, pageHeader, confirmDialog, emptyState } from '../ui.js';
 import { fmtDate, getPregnancy } from '../pregnancy.js';
+import { sfx } from '../sound.js';
 
 let session = null; // { start, count, last }
 let tickT = null;
@@ -49,7 +50,8 @@ export function render(el, ctx) {
   el.querySelector('[data-kick]').addEventListener('click', (e) => {
     if (!session) { session = { start: Date.now(), count: 0 }; }
     session.count++;
-    haptic('Medium');
+    haptic('Medium'); sfx.pop();
+    if (session.count === 10) sfx.celebrate();
     const btn = e.currentTarget;
     btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
     if (session.count === 10) toast('10 movements! Lovely, active baby 💗', { icon: 'heart' });

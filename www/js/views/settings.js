@@ -4,7 +4,9 @@ import { icon } from '../icons.js';
 import { esc, haptic, toast, pageHeader, openSheet, confirmDialog, downloadText } from '../ui.js';
 import { ymd, fmtDate, fmtTime, getPregnancy, dueFromLmp, parseYmd, addDays, lmpFromDue } from '../pregnancy.js';
 import { getAppInfo, checkForUpdate, showUpdateSheet } from '../update.js';
-import { getPermission, requestPermission, getExactAlarm, openExactAlarmSettings, testAlarm, isNative, syncAll } from '../notifications.js';
+import { getPermission, requestPermission, getExactAlarm, openExactAlarmSettings, testAlarm, isNative, syncAll, ALARM_SOUNDS } from '../notifications.js';
+import { sfx, previewAlarm, setVolume, unlock } from '../sound.js';
+import { speak, medicinePhrase, greetingPhrase } from '../voice.js';
 
 export function render(el, ctx) {
   const s = state.settings, pr = state.profile, p = getPregnancy(pr.dueDate);
@@ -45,6 +47,32 @@ export function render(el, ctx) {
       </div>
     </section>
 
+    <h2 class="section-title">Sounds &amp; voice</h2>
+    <section class="card sound-card">
+      <p class="field-label">Medicine alarm sound</p>
+      <div class="alarm-sounds">
+        ${Object.entries(ALARM_SOUNDS).map(([k, a]) => `
+          <div class="alarm-opt ${s.alarmSound === k ? 'on' : ''}">
+            <button class="alarm-pick" data-alarm="${k}" aria-pressed="${s.alarmSound === k}">
+              <span class="radio"></span><span><b>${a.label}</b><small>${a.sub}</small></span>
+            </button>
+            <button class="icon-btn alarm-play" data-preview="${k}" aria-label="Play ${a.label}">${icon('play', '', 16)}</button>
+          </div>`).join('')}
+      </div>
+      <label class="switch-row"><span><b>Speak my reminders</b><small>When My Care is open, a voice says which medicine to take — and cheers when you take it</small></span><input type="checkbox" class="switch" data-snd="voiceOn" ${s.voiceOn ? 'checked' : ''}/></label>
+      <label class="switch-row"><span><b>Good-morning voice</b><small>A spoken hello with your week and baby’s size, once a day</small></span><input type="checkbox" class="switch" data-snd="dailyGreeting" ${s.dailyGreeting ? 'checked' : ''}/></label>
+      <label class="switch-row"><span><b>Breathing coach voice</b><small>Says “breathe in… hold… breathe out”</small></span><input type="checkbox" class="switch" data-snd="breathVoice" ${s.breathVoice ? 'checked' : ''}/></label>
+      <label class="switch-row"><span><b>App sounds</b><small>Chimes, water drops, celebrations</small></span><input type="checkbox" class="switch" data-snd="sounds" ${s.sounds ? 'checked' : ''}/></label>
+      <label class="switch-row"><span><b>Tap sounds</b><small>A tiny soft tick on buttons</small></span><input type="checkbox" class="switch" data-snd="tapSounds" ${s.tapSounds ? 'checked' : ''}/></label>
+      <label class="vol-row"><span>${icon('volume', '', 20)}</span><input type="range" min="0" max="100" step="5" value="${Math.round((s.volume ?? .8) * 100)}" data-vol aria-label="App volume"/><b data-vol-val>${Math.round((s.volume ?? .8) * 100)}%</b></label>
+      <div class="field-label">Voice speed</div>
+      <div class="seg seg-3">${[[0.85, 'Slow'], [1.0, 'Normal'], [1.15, 'Fast']].map(([r, l]) => `<button class="${Math.abs((s.voiceRate ?? 1) - r) < .01 ? 'on' : ''}" data-rate="${r}">${l}</button>`).join('')}</div>
+      <div class="row gap wrap-btns" style="margin-top:12px">
+        <button class="btn btn-soft grow" data-test-voice>${icon('speak', '', 18)} Test voice</button>
+        <button class="btn btn-soft grow" data-go-sounds>${icon('music', '', 18)} Calm sounds</button>
+      </div>
+    </section>
+
     <h2 class="section-title">Appearance</h2>
     <section class="card">
       <div class="seg seg-3">${[['light', 'sun', 'Light'], ['dark', 'moon', 'Dark'], ['auto', 'sparkle', 'Auto']].map(([k, ic, l]) => `<button class="${s.theme === k ? 'on' : ''}" data-theme="${k}">${icon(ic, '', 16)} ${l}</button>`).join('')}</div>
@@ -71,7 +99,8 @@ export function render(el, ctx) {
 
     <h2 class="section-title">About</h2>
     <section class="card about">
-      <div class="row gap"><img src="img/icon.png" width="56" height="56" alt=""/><div><b>My Care</b><small class="muted"><span data-ver-short>Version 1.0</span> · made with love</small></div></div>
+      <div class="row gap"><img src="img/icon.png" width="56" height="56" alt=""/><div><b>My Care</b><small class="muted"><span data-ver-short>Version 1.0</span></small></div></div>
+      <p class="made-by">Made by <b>Zeshan Haider</b> with ❤️ for <b>Alisha</b></p>
       <p class="tiny"><b>Medical disclaimer.</b> My Care provides general pregnancy information, reminders and tracking tools for personal use. It is not a medical device and does not provide medical advice, diagnosis or treatment. Baby sizes and milestones are approximate averages. Always follow the advice of your doctor, midwife or pharmacist, and never change or stop a medicine without asking them. If you have bleeding, severe pain, severe headache, fluid leaking, fever, or notice your baby moving less than usual, contact your doctor or maternity unit immediately or call your local emergency number.</p>
       <p class="tiny muted">Fonts: Nunito & Fraunces (SIL Open Font License).</p>
     </section>
@@ -119,6 +148,30 @@ export function render(el, ctx) {
     ctx.resync(); ctx.refresh();
   }));
   el.querySelectorAll('[data-st]').forEach(i => i.addEventListener('change', () => { if (!i.value) return; s[i.dataset.st] = i.value; save('profile'); ctx.resync(); toast('Saved'); }));
+  // sounds & voice
+  el.querySelectorAll('[data-alarm]').forEach(b => b.addEventListener('click', () => {
+    s.alarmSound = b.dataset.alarm; save('profile'); haptic(); unlock(); previewAlarm(s.alarmSound);
+    ctx.resync(true); ctx.refresh();
+    toast(`Alarm sound: ${ALARM_SOUNDS[s.alarmSound].label}`, { icon: 'bell' });
+  }));
+  el.querySelectorAll('[data-preview]').forEach(b => b.addEventListener('click', () => { unlock(); previewAlarm(b.dataset.preview); }));
+  el.querySelectorAll('[data-snd]').forEach(i => i.addEventListener('change', () => {
+    s[i.dataset.snd] = i.checked; save('profile');
+    if (i.checked) { unlock(); sfx.success(); }
+  }));
+  const vr = el.querySelector('[data-vol]');
+  vr.addEventListener('input', () => { s.volume = +vr.value / 100; setVolume(s.volume); el.querySelector('[data-vol-val]').textContent = vr.value + '%'; });
+  vr.addEventListener('change', () => { save('profile'); sfx.success(); });
+  el.querySelectorAll('[data-rate]').forEach(b => b.addEventListener('click', () => {
+    s.voiceRate = +b.dataset.rate; save('profile'); haptic(); ctx.refresh();
+    speak('This is how I will sound.', { force: true, interrupt: true });
+  }));
+  el.querySelector('[data-test-voice]').addEventListener('click', () => {
+    unlock(); haptic();
+    speak(medicinePhrase({ name: 'folic acid', dose: 'one tablet', when: 'after breakfast' }), { force: true, interrupt: true });
+    speak(greetingPhrase(), { force: true });
+  });
+  el.querySelector('[data-go-sounds]').addEventListener('click', () => ctx.go('sounds'));
   el.querySelectorAll('[data-theme]').forEach(b => b.addEventListener('click', () => { s.theme = b.dataset.theme; save('profile'); ctx.applyTheme(); haptic(); ctx.refresh(); }));
   el.querySelector('[data-test]').addEventListener('click', async () => {
     if (await getPermission() !== 'granted' && await requestPermission() !== 'granted') { toast('Please allow notifications first'); return; }

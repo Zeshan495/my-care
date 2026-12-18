@@ -17,6 +17,7 @@ export function render(el, ctx) {
   const tiles = [
     ['motivation', 'sparkle', 'Motivation', 'Daily affirmations', 't1'],
     ['breathe', 'wind', 'Breathe with me', 'A calm minute', 't2'],
+    ['sounds', 'music', 'Calm sounds', 'Lullabies & rain', 't9'],
     ['kicks', 'foot', 'Kick counter', lastKick ? `Last: ${lastKick.count} kicks` : p.displayWeek >= 28 ? 'Track movements' : 'From ~28 weeks', 't3'],
     ['weight', 'scale', 'Weight', lastW ? `${lastW.kg} kg` : 'Log & chart', 't4'],
     ['appointments', 'stethoscope', 'Appointments', nextAp ? `${nextAp} upcoming` : 'Add a visit', 't5'],

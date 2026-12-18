@@ -63,6 +63,15 @@ export function setTaken(medId, slotIdx, dateKey = todayKey(), taken = true) {
   if (taken) state.doses[dateKey][k] = Date.now();
   else delete state.doses[dateKey][k];
   save('meds');
+  // let the sound/voice system react (praise, celebration when the day is complete)
+  try {
+    let allDone = false;
+    if (taken && dateKey === todayKey()) {
+      const d = dosesFor(new Date());
+      allDone = d.length > 0 && d.every(x => x.taken);
+    }
+    window.dispatchEvent(new CustomEvent('mycare:taken', { detail: { medId, slotIdx, taken, allDone } }));
+  } catch {}
 }
 
 export function toggleTaken(medId, slotIdx, dateKey = todayKey()) {

@@ -1,5 +1,4 @@
 // ui.js — small UI helpers: escaping, toasts, bottom sheets, dialogs, haptics.
-import { tapSound } from './sound.js';
 import { icon } from './icons.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -10,8 +9,8 @@ export function esc(s) {
 }
 
 /** A gentle vibration for touch feedback (no sound: taps stay quiet). */
-/** Tap feedback: a soft tap sound instead of vibration (see sound.js tapSound). */
-export function haptic() { tapSound(); }
+/** Tap feedback: intentionally silent (no vibration, no tap sound). Kept so views can call it. */
+export function haptic() {}
 
 let toastTimer;
 export function toast(msg, opts = {}) {
@@ -155,15 +154,4 @@ export function confetti(count = 46) {
   }
   document.body.appendChild(box);
   setTimeout(() => box.remove(), 4600);
-}
-
-
-// Every tappable thing gets the same soft tap sound (buttons, tabs, chips, switches, links).
-if (typeof document !== 'undefined') {
-  document.addEventListener('click', (e) => {
-    const t = e.target;
-    if (!(t instanceof Element)) return;
-    if (t.closest('input[type=range], textarea, input[type=text], input[type=number], input[type=date], input[type=time], select')) return;
-    if (t.closest('button, a, .tab, .chip, [role=button], label.switch-row, input[type=checkbox], input[type=radio]')) tapSound();
-  }, true);
 }

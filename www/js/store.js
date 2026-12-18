@@ -61,9 +61,7 @@ export function defaultState() {
       sounds: true,              // in-app sound effects (dose chime, water, kicks)
       volume: 0.8,               // 0..1 in-app volume
       alarmSound: 'voice',       // 'voice' | 'chime' | 'bells' | 'default'
-      voiceOn: true,             // speak medicine reminders when the app is open
       voiceRate: 1.0,            // speech speed
-      tapSound: true,            // soft tap sound on buttons & tabs (instead of vibration)
       soundsV2: true,            // sound system v2 applied (see migrateSettings)
       breathVoice: true,         // spoken breathing coach
       calmTimer: 30,             // minutes; 0 = off

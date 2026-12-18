@@ -6,7 +6,7 @@ import { ymd, fmtDate, fmtTime, getPregnancy, dueFromLmp, parseYmd, addDays, lmp
 import { getAppInfo, checkForUpdate, showUpdateSheet } from '../update.js';
 import { getPermission, requestPermission, getExactAlarm, openExactAlarmSettings, testAlarm, isNative, syncAll, ALARM_SOUNDS } from '../notifications.js';
 import { sfx, previewAlarm, setVolume, unlock } from '../sound.js';
-import { speak, stopSpeaking, medicinePhrase } from '../voice.js';
+import { speak, stopSpeaking } from '../voice.js';
 
 export function render(el, ctx) {
   const s = state.settings, pr = state.profile, p = getPregnancy(pr.dueDate);
@@ -60,11 +60,9 @@ export function render(el, ctx) {
           </div>`).join('')}
       </div>
       <p class="field-label group-label">Voice</p>
-      <label class="switch-row"><span><b>Speak my reminders</b><small>When My Care is open, a calm voice says which medicine is due</small></span><input type="checkbox" class="switch" data-snd="voiceOn" ${s.voiceOn ? 'checked' : ''}/></label>
       <label class="switch-row"><span><b>Breathing coach voice</b><small>Says “breathe in… hold… breathe out”</small></span><input type="checkbox" class="switch" data-snd="breathVoice" ${s.breathVoice ? 'checked' : ''}/></label>
       <p class="field-label group-label">Sounds</p>
       <label class="switch-row"><span><b>App sounds</b><small>A soft chime when you take a medicine, plus gentle water and kick sounds</small></span><input type="checkbox" class="switch" data-snd="sounds" ${s.sounds ? 'checked' : ''}/></label>
-      <label class="switch-row"><span><b>Tap sounds</b><small>A soft tap when you press buttons and tabs</small></span><input type="checkbox" class="switch" data-snd="tapSound" ${s.tapSound !== false ? 'checked' : ''}/></label>
       <label class="vol-row"><span>${icon('volume', '', 20)}</span><input type="range" min="0" max="100" step="5" value="${Math.round((s.volume ?? .8) * 100)}" data-vol aria-label="App volume"/><b data-vol-val>${Math.round((s.volume ?? .8) * 100)}%</b></label>
       <div class="field-label">Voice speed</div>
       <div class="seg seg-3">${[[0.85, 'Slow'], [1.0, 'Normal'], [1.15, 'Fast']].map(([r, l]) => `<button class="${Math.abs((s.voiceRate ?? 1) - r) < .01 ? 'on' : ''}" data-rate="${r}">${l}</button>`).join('')}</div>
@@ -160,7 +158,7 @@ export function render(el, ctx) {
     const k = i.dataset.snd;
     s[k] = i.checked; save('profile');
     if (k === 'sounds' && i.checked) { unlock(); sfx.success(); }   // one chime so she hears the level
-    if (!i.checked && (k === 'voiceOn' || k === 'sounds')) stopSpeaking();
+    if (!i.checked && k === 'sounds') stopSpeaking();
   }));
   const vr = el.querySelector('[data-vol]');
   vr.addEventListener('input', () => { s.volume = +vr.value / 100; setVolume(s.volume); el.querySelector('[data-vol-val]').textContent = vr.value + '%'; });
@@ -172,7 +170,7 @@ export function render(el, ctx) {
   el.querySelector('[data-test-voice]').addEventListener('click', () => {
     unlock(); haptic();
     // one utterance; pressing again within a few seconds is ignored by the voice itself
-    speak(medicinePhrase({ name: 'folic acid', dose: 'one tablet', when: 'after breakfast' }), { force: true });
+    speak('Hello. This is the voice for your breathing coach and your daily affirmation.', { force: true });
   });
   el.querySelector('[data-go-sounds]').addEventListener('click', () => ctx.go('sounds'));
   el.querySelectorAll('[data-theme]').forEach(b => b.addEventListener('click', () => { s.theme = b.dataset.theme; save('profile'); ctx.applyTheme(); haptic(); ctx.refresh(); }));

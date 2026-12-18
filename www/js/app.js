@@ -1,15 +1,13 @@
 // app.js — boot, routing, theme, notification wiring.
 import { state, load, save, subscribe, flushAll } from './store.js';
 import { icon } from './icons.js';
-import { $, toast, closeTopSheet, haptic } from './ui.js';
+import { $, toast, closeTopSheet } from './ui.js';
 import { initNotifications, syncAll } from './notifications.js';
 import { setTaken, pruneOldDoses } from './meds.js';
 import { todayKey } from './pregnancy.js';
 import { showOnboarding } from './views/onboarding.js';
 import { autoCheckForUpdate, initUpdater } from './update.js';
 import { sfx } from './sound.js';
-import { speak, medicinePhrase, allDonePhrase } from './voice.js';
-import { slotLabel } from './meds.js';
 import * as sounds from './views/sounds.js';
 
 import * as home from './views/home.js';
@@ -126,7 +124,6 @@ function buildTabbar() {
   bar.addEventListener('click', e => {
     const b = e.target.closest('.tab');
     if (!b) return;
-    haptic('Light');
     const k = b.dataset.tab;
     if (k === (TAB_OF[current?.name] || current?.name) && current?.name !== k) { go(k); return; }
     if (current?.name === k) { current.el.scrollTo({ top: 0, behavior: 'smooth' }); return; }
@@ -154,61 +151,15 @@ export const ctx = {
 };
 
 // ---------------- sounds & voice wiring ----------------
-// A notification can reach us twice (received while open, then tapped). Each one is spoken at
-// most once: we remember what was spoken, and a tap only moves a still-waiting voice earlier.
-const SPOKEN_TTL = 5 * 60000;
-const spokenNotifs = new Map();   // key -> time spoken
-const pendingNotifs = new Map();  // key -> { timer, at }
-const notifKey = (n) => {
-  const ex = n?.extra || {};
-  return `${ex.type}:` + (n?.id != null ? n.id : `${ex.medId || ''}|${ex.slot ?? ''}|${ex.date || ''}|${n?.title || ''}`);
-};
+// Medicine alarms: only the alarm sound itself plays (no spoken medicine name in the app).
 
-function notificationText(n) {
-  const ex = n?.extra || {};
-  if (ex.type === 'med') {
-    const med = state.medicines.find(m => m.id === ex.medId);
-    if (!med) return null;
-    if (ex.date && state.doses[ex.date]?.[`${ex.medId}|${ex.slot}`]) return null; // already taken
-    return medicinePhrase({ name: med.name, dose: med.dose, when: med.slots?.[ex.slot] ? slotLabel(med.slots[ex.slot]) : '' });
-  }
-  if (ex.type === 'test') return medicinePhrase({ name: 'test medicine', dose: 'one tablet', when: 'after breakfast' }) + ' Your voice reminders are working.';
-  if (ex.type === 'appt') return `${n.title || 'Appointment reminder'}`.replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').trim();
-  return null;
-}
-
-/** Speak a notification once, `delay` ms from now. Exported for tests. */
-export function speakForNotification(n, delay = 0, { requireVisible = false } = {}) {
-  if (!notificationText(n)) return false;
-  const key = notifKey(n), t = Date.now();
-  // the test alarm always has the same id, so let it speak again after a short while
-  for (const [k, at] of spokenNotifs) if (t - at > (k.startsWith('test:') ? 45000 : SPOKEN_TTL)) spokenNotifs.delete(k);
-  if (spokenNotifs.has(key)) return false;
-  const p = pendingNotifs.get(key);
-  if (p && p.at <= t + delay) return false;            // already queued to speak sooner
-  if (p) clearTimeout(p.timer);
-  const timer = setTimeout(() => {
-    pendingNotifs.delete(key);
-    if (spokenNotifs.has(key)) return;
-    // "received" while the app sits in the background: stay quiet, the tap will speak it
-    if (requireVisible && document.visibilityState === 'hidden') return;
-    const text = notificationText(n);                  // re-check: she may have tapped "Taken"
-    if (!text) return;
-    spokenNotifs.set(key, Date.now());
-    speak(text);
-  }, delay);
-  pendingNotifs.set(key, { timer, at: t + delay });
-  return true;
-}
-
-// One gentle sound per dose (fired by meds.js). Words only for the big moment.
+// One gentle sound per dose (fired by meds.js); a small celebration when the day is complete.
 window.addEventListener('mycare:taken', (e) => {
   const { taken, allDone } = e.detail || {};
   if (!taken) { sfx.undo(); return; }
   if (allDone) {
-    sfx.celebrate(); haptic('Heavy');
+    sfx.celebrate();
     import('./ui.js').then(u => u.confetti?.());
-    speak(allDonePhrase());   // waits for the bells to settle, then speaks once
   } else {
     sfx.success();
   }
@@ -248,15 +199,9 @@ function start() {
       toast('Marked as taken. Well done! 💗', { icon: 'check' });
       if (current) ctx.refresh();
     },
-    onMedTap: (n) => speakForNotification(n, 600),
     onSnoozed: () => toast('Snoozed for 10 minutes', { icon: 'clock' }),
     onOpen: (where) => { if (VIEWS[where]) go(where); },
-    onReceived: (n) => {
-      if (current && ['home', 'meds'].includes(current.name)) ctx.refresh();
-      // the alarm sound plays first; then the voice says which medicine
-      const wait = { voice: 6500, bells: 5200, chime: 4300 }[state.settings.alarmSound] ?? 1500;
-      speakForNotification(n, wait, { requireVisible: true });
-    },
+    onReceived: () => { if (current && ['home', 'meds'].includes(current.name)) ctx.refresh(); },
     onWebNotify: (title, body) => toast(`${title} — ${body}`, { icon: 'bell', ms: 5000 }),
   }).then(() => syncAll()).catch(e => console.warn('notif init', e));
 

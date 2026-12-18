@@ -24,7 +24,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 /** Speak text. opts.force speaks even when sounds are switched off (e.g. "Test voice"). */
 export async function speak(text, opts = {}) {
   if (!text) return;
-  if (!opts.force && (S().sounds === false || S().voiceOn === false)) return;
+  if (!opts.force && S().sounds === false) return;
   const rate = opts.rate ?? S().voiceRate ?? 1.0;
   const pitch = opts.pitch ?? 1.05;
   const key = `${text}|${rate}`;

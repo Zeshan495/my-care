@@ -4,8 +4,7 @@ import { icon } from '../icons.js';
 import { esc, haptic, toast, pageHeader } from '../ui.js';
 import { dayIndex, fmtTime } from '../pregnancy.js';
 import { AFFIRMATIONS, affirmationFor } from '../data/affirmations.js';
-import { sfx } from '../sound.js';
-import { speak } from '../voice.js';
+import { speak, stopSpeaking, isSpeaking } from '../voice.js';
 
 let offset = 0;
 
@@ -45,7 +44,13 @@ export function render(el, ctx) {
   el.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => { offset += +b.dataset.step; haptic(); ctx.refresh(); }));
   el.querySelector('[data-today]')?.addEventListener('click', () => { offset = 0; ctx.refresh(); });
   el.querySelector('[data-go]').addEventListener('click', () => ctx.go('breathe'));
-  el.querySelector('[data-read]').addEventListener('click', () => { haptic(); sfx.open(); speak(text, { force: true, interrupt: true, rate: 0.92 }); });
+  let lastRead = 0;
+  el.querySelector('[data-read]').addEventListener('click', () => {
+    const t = Date.now(); if (t - lastRead < 500) return; lastRead = t; // ignore double taps
+    haptic();
+    if (isSpeaking()) { stopSpeaking(); return; }                    // second press stops reading
+    speak(text, { force: true, rate: 0.92, repeatMs: 0 });
+  });
   el.querySelector('[data-notif]').addEventListener('change', e => {
     state.settings.motivationNotif = e.target.checked; save('profile'); ctx.resync(); ctx.refresh();
     toast(e.target.checked ? `Daily motivation at ${fmtTime(state.settings.motivationTime)} 🌸` : 'Morning motivation off');

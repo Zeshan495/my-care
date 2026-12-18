@@ -58,13 +58,13 @@ export function defaultState() {
       apptNotif: true,
       units: 'kg',
       // sounds & voice
-      sounds: true,              // in-app sound effects
-      tapSounds: true,           // soft tick on taps
+      sounds: true,              // in-app sound effects (dose chime, water, kicks)
       volume: 0.8,               // 0..1 in-app volume
       alarmSound: 'voice',       // 'voice' | 'chime' | 'bells' | 'default'
       voiceOn: true,             // speak medicine reminders when the app is open
       voiceRate: 1.0,            // speech speed
-      dailyGreeting: true,       // spoken good-morning on first open of the day
+      dailyGreeting: true,       // short spoken hello on first open of the day (no numbers)
+      soundsV2: true,            // sound system v2 applied (see migrateSettings)
       breathVoice: true,         // spoken breathing coach
       calmTimer: 30,             // minutes; 0 = off
     },
@@ -113,7 +113,18 @@ function migrate(section, data) {
   return data;
 }
 
+// One-time settings migrations. Saved settings are merged over the defaults, so a changed
+// default never reaches someone who already uses the app: apply it here once.
+function migrateSettings(saved) {
+  if (!saved || saved.soundsV2) return false;
+  const s = state.settings;
+  delete s.tapSounds;           // tap ticks were removed in sound system v2
+  s.soundsV2 = true;
+  return true;
+}
+
 export async function load() {
+  let changed = false;
   for (const [section, key] of Object.entries(KEYS)) {
     const raw = await rawGet(key);
     if (!raw) continue;
@@ -121,8 +132,10 @@ export async function load() {
       const parsed = migrate(section, JSON.parse(raw));
       const fields = pick(parsed.data || {}, SECTIONS[section]);
       mergeDeep(state, fields);
+      if (section === 'profile') changed = migrateSettings(fields.settings || {}) || changed;
     } catch (e) { console.error('Could not parse stored', key, e); }
   }
+  if (changed) { clearTimeout(timers.profile); timers.profile = setTimeout(() => flush('profile'), 150); }
   return state;
 }
 

@@ -783,6 +783,7 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 .t8 b { margin-right: auto; }
 .t9 .tile-ic { background: var(--lav-soft); color: var(--lav); }
 .field-label { font-size: 13px; font-weight: 800; color: var(--text-2); margin: 4px 2px 8px; }
+.sound-card .group-label { margin-top: 18px; margin-bottom: 2px; text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; }
 .sound-card .switch-row { margin-top: 4px; }
 
 .alarm-sounds { display: grid; gap: 8px; margin-bottom: 10px; }
@@ -855,3 +856,9 @@ input[type=date]::-webkit-calendar-picker-indicator, input[type=time]::-webkit-c
 @media (prefers-reduced-motion: reduce) {
   .hb-card.playing .hb-btn::before, .calm-hero.playing .calm-orb > span, .eq i { animation: none; }
 }
+
+/* live update progress */
+.update-progress { margin: 4px 0 16px; }
+.update-progress .bar { height: 10px; border-radius: 6px; background: var(--primary-soft); overflow: hidden; }
+.update-progress .bar i { display: block; height: 100%; width: 0; border-radius: 6px; background: var(--grad); transition: width .25s ease; }
+.update-progress small { display: block; text-align: center; margin-top: 8px; color: var(--muted); font-weight: 700; }

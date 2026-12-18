@@ -1,5 +1,4 @@
 // ui.js — small UI helpers: escaping, toasts, bottom sheets, dialogs, haptics.
-import { sfx } from './sound.js';
 import { icon } from './icons.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
@@ -9,8 +8,8 @@ export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+/** A gentle vibration for touch feedback (no sound: taps stay quiet). */
 export function haptic(style = 'Light') {
-  if (style === 'Light') sfx.tap();
   try {
     const H = window.Capacitor?.Plugins?.Haptics;
     if (H && window.Capacitor.isNativePlatform()) { H.impact({ style }); return; }

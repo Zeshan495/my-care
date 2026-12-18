@@ -144,6 +144,7 @@ export function render(el, ctx) {
   el.querySelectorAll('[data-dose]').forEach(li => li.addEventListener('click', () => {
     const [id, i] = li.dataset.dose.split('|');
     const now = toggleTaken(id, +i);
+    if (now === null) return; // double tap ignored
     haptic(now ? 'Medium' : 'Light');
     if (now) toast('Dose taken — well done! 💗', { icon: 'check' });
     ctx.refresh();

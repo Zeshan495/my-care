@@ -50,8 +50,8 @@ export function render(el, ctx) {
   el.querySelector('[data-kick]').addEventListener('click', (e) => {
     if (!session) { session = { start: Date.now(), count: 0 }; }
     session.count++;
-    haptic('Medium'); sfx.pop();
-    if (session.count === 10) sfx.celebrate();
+    haptic('Medium');
+    if (session.count === 10) sfx.celebrate(); else sfx.pop(); // one sound per kick
     const btn = e.currentTarget;
     btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
     if (session.count === 10) toast('10 movements! Lovely, active baby 💗', { icon: 'heart' });

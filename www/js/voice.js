@@ -1,8 +1,7 @@
 // voice.js — spoken words using the phone's own text-to-speech
 // (@capacitor-community/text-to-speech on Android, speechSynthesis in a browser).
 import { state } from './store.js';
-import { getPregnancy } from './pregnancy.js';
-import { weekInfo, FRUITS } from './data/growth.js';
+import { duck, fxRemainingMs, stopPreview } from './sound.js';
 
 const TTS = () => window.Capacitor?.Plugins?.TextToSpeech;
 const native = () => !!window.Capacitor?.isNativePlatform?.() && !!TTS();
@@ -10,40 +9,74 @@ const S = () => state.settings;
 
 export const herName = () => (state.profile.name || '').trim();
 
-let queue = Promise.resolve();
+// Speech policy:
+//  • one voice at a time and never a backlog: new speech stops the old one (and waits for the
+//    native engine to really stop) before it starts;
+//  • the same words asked for again within a few seconds are dropped (double handlers / taps);
+//  • calm sounds and the heartbeat are softly ducked while she is speaking, and an alarm preview
+//    is stopped; a chime that is still ringing gets a moment to settle first.
+const REPEAT_MS = 4000;
+let gen = 0;            // bumps on every new utterance / stop: older ones give up
+let speaking = false;
+let last = { key: '', at: 0 };
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 /** Speak text. opts.force speaks even when sounds are switched off (e.g. "Test voice"). */
-export function speak(text, opts = {}) {
-  if (!text) return Promise.resolve();
-  if (!opts.force && (S().sounds === false || S().voiceOn === false)) return Promise.resolve();
+export async function speak(text, opts = {}) {
+  if (!text) return;
+  if (!opts.force && (S().sounds === false || S().voiceOn === false)) return;
   const rate = opts.rate ?? S().voiceRate ?? 1.0;
-  const run = async () => {
-    try {
-      if (native()) {
-        await TTS().speak({ text, lang: 'en-US', rate: rate * 0.95, pitch: opts.pitch ?? 1.05, volume: 1.0, category: 'playback' });
-        return;
-      }
-      if ('speechSynthesis' in window) {
-        await new Promise(res => {
-          const u = new SpeechSynthesisUtterance(text);
-          u.lang = 'en-US'; u.rate = rate; u.pitch = opts.pitch ?? 1.05;
-          const v = speechSynthesis.getVoices().find(v => /en(-|_)(US|GB)/.test(v.lang) && /female|samantha|zira|google us/i.test(v.name));
-          if (v) u.voice = v;
-          u.onend = u.onerror = res;
-          speechSynthesis.speak(u);
-          setTimeout(res, 15000);
-        });
-      }
-    } catch (e) { console.warn('speak failed', e); }
-  };
-  if (opts.interrupt) { stopSpeaking(); queue = run(); }
-  else queue = queue.then(run);
-  return queue;
+  const pitch = opts.pitch ?? 1.05;
+  const key = `${text}|${rate}`;
+  const t = Date.now();
+  if (key === last.key && t - last.at < (opts.repeatMs ?? REPEAT_MS)) return;
+  last = { key, at: t };
+  const my = ++gen;
+  if (speaking) await hardStop();
+  if (my !== gen) return;
+  const settle = Math.min(fxRemainingMs(), opts.settleMs ?? 900);
+  if (settle > 30) { await sleep(settle); if (my !== gen) return; }
+  speaking = true;
+  stopPreview();
+  duck(true);
+  // safety net: some engines never report the end of an interrupted utterance
+  const guess = Math.min(25000, 1500 + (text.length * 85) / rate);
+  try {
+    await Promise.race([say(text, rate, pitch), sleep(guess)]);
+  } catch (e) { console.warn('speak failed', e); }
+  if (my === gen) { speaking = false; duck(false); }
 }
 
-export async function stopSpeaking() {
-  try { if (native()) await TTS().stop(); else window.speechSynthesis?.cancel(); } catch {}
+function say(text, rate, pitch) {
+  if (native()) return TTS().speak({ text, lang: 'en-US', rate: rate * 0.95, pitch, volume: 1.0, category: 'playback' });
+  if (!('speechSynthesis' in window)) return Promise.resolve();
+  return new Promise(res => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'en-US'; u.rate = rate; u.pitch = pitch;
+    const v = speechSynthesis.getVoices().find(v => /en(-|_)(US|GB)/.test(v.lang) && /female|samantha|zira|google us/i.test(v.name));
+    if (v) u.voice = v;
+    u.onend = u.onerror = () => res();
+    speechSynthesis.speak(u);
+  });
 }
+
+async function hardStop() {
+  try {
+    if (native()) await TTS().stop();
+    else if (window.speechSynthesis) { window.speechSynthesis.cancel(); await sleep(60); }
+  } catch {}
+}
+
+/** Stop talking now (leaving a screen, switching the voice off). */
+export async function stopSpeaking() {
+  gen++;
+  const was = speaking;
+  speaking = false;
+  duck(false);
+  if (was || !native()) await hardStop();
+}
+
+export const isSpeaking = () => speaking;
 
 export const canSpeak = () => native() || 'speechSynthesis' in window;
 
@@ -69,21 +102,10 @@ export function allDonePhrase() {
   return `Amazing${n ? ', ' + n : ''}! All your medicines are done for today. I'm so proud of you.`;
 }
 
+/** A short, warm hello: no numbers, no weeks, no countdowns. */
 export function greetingPhrase(now = new Date()) {
   const n = herName();
   const h = now.getHours();
   const part = h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-  let text = `${part}${n ? ', ' + n : ''}.`;
-  try {
-    const p = getPregnancy(state.profile.dueDate);
-    if (p && !p.overdue && p.displayWeek >= 1) {
-      const d = p.dayOfWeek ? ` and ${p.dayOfWeek} day${p.dayOfWeek === 1 ? '' : 's'}` : '';
-      text += ` Today you are ${p.completedWeeks ?? p.displayWeek} weeks${d} pregnant.`;
-      const w = weekInfo(p.displayWeek);
-      if (w?.fruit && FRUITS[w.fruit]) text += ` Your baby is about the size of ${FRUITS[w.fruit]}.`;
-      if (p.daysToGo > 0) text += ` ${p.daysToGo} days to go.`;
-    }
-  } catch {}
-  text += ' ' + pick(['Have a gentle day.', 'Remember to drink some water.', 'You are doing beautifully.', 'Take a deep breath, you have got this.']);
-  return text;
+  return `${part}${n ? ', ' + n : ''}. ` + pick(['Have a gentle day.', 'Be kind to yourself today.', 'You are doing beautifully.', 'Take it slow today.']);
 }

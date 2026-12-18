@@ -46,9 +46,13 @@ export function setVolume(v) { if (master) master.gain.setTargetAtTime(v, ctx.cu
 const on = () => S().sounds !== false && ensure() && ctx.state !== 'closed';
 
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 // ---------- building blocks ----------
-function tone({ f = 440, type = 'sine', t = 0, dur = 0.3, gain = 0.2, attack = 0.005, glideTo = null, verb = 0, dest = master }) {
+// Every voice gets a proper attack and release envelope so nothing clicks.
+// `dest` is the dry output, `wet` the reverb send (both belong to the sound that owns the note,
+// so a sound can be faded or cut together with its reverb).
+function tone({ f = 440, type = 'sine', t = 0, dur = 0.3, gain = 0.2, attack = 0.006, glideTo = null, verb = 0, dest = master, wet = verbBus }) {
   const t0 = ctx.currentTime + t;
   const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t0);
   if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t0 + dur);
@@ -57,23 +61,23 @@ function tone({ f = 440, type = 'sine', t = 0, dur = 0.3, gain = 0.2, attack = 0
   g.gain.exponentialRampToValueAtTime(gain, t0 + attack);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   o.connect(g); g.connect(dest);
-  if (verb) { const s = ctx.createGain(); s.gain.value = verb; g.connect(s); s.connect(verbBus); }
+  if (verb && wet) { const s = ctx.createGain(); s.gain.value = verb; g.connect(s); s.connect(wet); }
   o.start(t0); o.stop(t0 + dur + 0.05);
   return g;
 }
 
-function bell(m, t = 0, gain = 0.16, dur = 1.6, dest = master) {
-  const f = mtof(m);
-  tone({ f, t, dur, gain, verb: 0.9, dest });
-  tone({ f: f * 2, t, dur: dur * 0.55, gain: gain * 0.35, verb: 0.9, dest });
-  tone({ f: f * 3.01, t, dur: dur * 0.3, gain: gain * 0.15, verb: 0.9, dest });
+function bell(m, t = 0, gain = 0.16, dur = 1.6, out = {}) {
+  const f = mtof(m), o = { verb: 0.9, dest: out.dest ?? master, wet: out.wet ?? verbBus };
+  tone({ f, t, dur, gain, ...o });
+  tone({ f: f * 2, t, dur: dur * 0.55, gain: gain * 0.35, ...o });
+  tone({ f: f * 3.01, t, dur: dur * 0.3, gain: gain * 0.15, ...o });
 }
 
 function musicBoxNote(m, t, gain = 0.13, dest = master) {
   const f = mtof(m);
-  tone({ f, t, dur: 1.8, gain, attack: 0.003, verb: 1, dest });
-  tone({ f: f * 2, t, dur: 0.5, gain: gain * 0.3, attack: 0.002, verb: 1, dest });
-  tone({ f: f * 3.98, t, dur: 0.22, gain: gain * 0.12, attack: 0.002, verb: 1, dest });
+  tone({ f, t, dur: 1.8, gain, attack: 0.004, dest });
+  tone({ f: f * 2, t, dur: 0.5, gain: gain * 0.3, attack: 0.003, dest });
+  tone({ f: f * 3.98, t, dur: 0.22, gain: gain * 0.12, attack: 0.003, dest });
 }
 
 let noiseBuf = null, brownBuf = null;
@@ -101,25 +105,66 @@ function noiseBurst({ t = 0, dur = 0.3, gain = 0.1, type = 'bandpass', f = 1000,
   src.start(t0, Math.random() * 2); src.stop(t0 + dur + 0.05);
 }
 
+// ---------- the mixer: one-shot effects ----------
+// Policy:
+//  • the same effect asked for twice within DEDUPE_MS plays once (double taps, double handlers);
+//  • only one one-shot effect rings at a time: a new one fades the previous one out in ~40 ms
+//    (its reverb tail too), so effects never pile up on top of each other;
+//  • speech waits for a ringing effect to settle (see fxRemainingMs) instead of talking over it.
+const DEDUPE_MS = 250;
+const lastFx = {};
+let currentFx = null; // { name, dry, wet, until }
+
+function fxBus() {
+  const dry = ctx.createGain(); dry.connect(master);
+  const wet = ctx.createGain(); wet.connect(verbBus);
+  return { dry, wet };
+}
+function cut(fx) {
+  if (!fx) return;
+  const t = ctx.currentTime;
+  for (const g of [fx.dry, fx.wet]) {
+    try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.setTargetAtTime(0, t, 0.012); } catch {}
+  }
+  setTimeout(() => { try { fx.dry.disconnect(); fx.wet.disconnect(); } catch {} }, 400);
+}
+
+/** Plays one-shot effect `name` (len = seconds it rings) through the mixer. */
+function play(name, len, fn) {
+  if (!on()) return false;
+  const t = now();
+  if (t - (lastFx[name] || -1e9) < DEDUPE_MS) return false;
+  lastFx[name] = t;
+  if (currentFx && currentFx.until > t) cut(currentFx);
+  const bus = fxBus();
+  currentFx = { name, ...bus, until: t + len * 1000 };
+  fn({ dest: bus.dry, wet: bus.wet });
+  try { window.dispatchEvent(new CustomEvent('mycare:sfx', { detail: { name } })); } catch {}
+  return true;
+}
+
+/** ms until the ringing one-shot effect has mostly decayed (0 when quiet). */
+export function fxRemainingMs() {
+  if (!currentFx) return 0;
+  return Math.max(0, currentFx.until - now());
+}
+
 // ---------- sound effects ----------
+// Kept deliberately small: only sounds that confirm something she did.
 export const sfx = {
-  tap() { if (!on() || S().tapSounds === false) return; tone({ f: 1650, t: 0, dur: 0.045, gain: 0.035, attack: 0.002 }); },
-  soft() { if (!on()) return; tone({ f: 880, dur: 0.12, gain: 0.05 }); },
-  success() { if (!on()) return; bell(84, 0, 0.12, 1.2); bell(88, 0.09, 0.12, 1.4); },
-  undo() { if (!on()) return; tone({ f: 660, dur: 0.18, gain: 0.06, glideTo: 440 }); },
+  success() { play('success', 1.0, o => { bell(84, 0, 0.1, 1.2, o); bell(88, 0.09, 0.1, 1.4, o); }); },
+  undo() { play('undo', 0.25, o => tone({ f: 660, dur: 0.18, gain: 0.05, glideTo: 440, ...o })); },
   celebrate() {
-    if (!on()) return;
-    [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => bell(m, i * 0.075, 0.1, 1.6));
-    for (let i = 0; i < 10; i++) tone({ f: 2400 + Math.random() * 2400, t: 0.5 + Math.random() * 0.9, dur: 0.18, gain: 0.025, verb: 1 });
+    play('celebrate', 1.6, o => {
+      [72, 76, 79, 84, 88, 91, 96].forEach((m, i) => bell(m, i * 0.075, 0.075, 1.6, o));
+      for (let i = 0; i < 8; i++) tone({ f: 2400 + Math.random() * 2400, t: 0.5 + Math.random() * 0.9, dur: 0.18, gain: 0.018, verb: 1, ...o });
+    });
   },
-  drop() { if (!on()) return; tone({ f: 1100, dur: 0.16, gain: 0.12, glideTo: 380, verb: 0.4 }); tone({ f: 1500, t: 0.07, dur: 0.1, gain: 0.04, glideTo: 900 }); },
-  pop() { if (!on()) return; tone({ f: 320, dur: 0.14, gain: 0.18, glideTo: 620, attack: 0.002 }); tone({ f: 1200, t: 0.02, dur: 0.06, gain: 0.03 }); },
-  whoosh() { if (!on()) return; noiseBurst({ dur: 0.32, gain: 0.05, f: 500, fTo: 2600, q: 0.8 }); },
-  open() { if (!on()) return; bell(79, 0, 0.06, 0.8); bell(86, 0.06, 0.05, 0.9); },
-  alarmPreview() { if (!on()) return; [76, 80, 83, 88].forEach((m, i) => bell(m, i * 0.16, 0.14, 2)); },
-  // breathing guide
+  drop() { play('drop', 0.25, o => { tone({ f: 1100, dur: 0.16, gain: 0.09, glideTo: 380, verb: 0.4, ...o }); tone({ f: 1500, t: 0.07, dur: 0.1, gain: 0.03, glideTo: 900, ...o }); }); },
+  pop() { play('pop', 0.2, o => { tone({ f: 320, dur: 0.14, gain: 0.12, glideTo: 620, attack: 0.004, ...o }); tone({ f: 1200, t: 0.02, dur: 0.06, gain: 0.02, ...o }); }); },
+  // breathing guide: long, slow pads timed to the breath (not mixed with other effects)
   breathIn(sec = 4) { if (!on()) return; pad([60, 67, 72], sec, 'up'); },
-  breathHold() { if (!on()) return; bell(84, 0, 0.05, 1.2); },
+  breathHold() { if (!on()) return; bell(84, 0, 0.045, 1.2); },
   breathOut(sec = 6) { if (!on()) return; pad([60, 64, 67], sec, 'down'); },
 };
 
@@ -140,13 +185,48 @@ function pad(notes, sec, dir) {
   });
 }
 
+// ---------- long sounds: only one at a time ----------
+// Calm sounds, the baby heartbeat and the alarm preview are "long" sounds. Starting one stops
+// the others with a short fade. Each has a fade gain -> duck gain chain so speech can softly
+// lower it (ducking) without fighting the fade in / fade out.
+let long = null; // { kind: 'calm'|'heartbeat'|'preview', id, stop(fadeSec) }
+
+function longChain(wetAmount = 0) {
+  const fade = ctx.createGain(); fade.gain.value = 0.0001;
+  const duckG = ctx.createGain(); duckG.gain.value = ducked ? DUCK_LEVEL : 1;
+  fade.connect(duckG); duckG.connect(master);
+  if (wetAmount) { const w = ctx.createGain(); w.gain.value = wetAmount; duckG.connect(w); w.connect(verbBus); }
+  return { fade, duckG };
+}
+function claimLong(kind, id, stop, chain = null) {
+  stopLong();
+  long = { kind, id, stop, chain };
+}
+function stopLong(kind = null, fadeSec) {
+  if (!long || (kind && long.kind !== kind)) return;
+  const l = long; long = null;
+  try { l.stop(fadeSec); } catch {}
+}
+export const longPlaying = () => long ? { kind: long.kind, id: long.id } : null;
+/** Stops whichever long sound is playing (calm, heartbeat or preview). */
+export function stopAllLong() { stopLong(); }
+
+// ---------- ducking while the voice speaks ----------
+const DUCK_LEVEL = 0.25;
+let ducked = false;
+export function duck(onOff) {
+  ducked = !!onOff;
+  if (!ctx || !long?.chain) return;
+  try { long.chain.duckG.gain.setTargetAtTime(ducked ? DUCK_LEVEL : 1, ctx.currentTime, ducked ? 0.08 : 0.3); } catch {}
+}
+
 // ---------- baby heartbeat (a simulated doppler-style heartbeat) ----------
-let hb = null;
 export function startHeartbeat(bpm = 145, onBeat) {
   if (!ensure()) return;
   unlock();
-  stopHeartbeat();
-  const bus = ctx.createGain(); bus.gain.value = 0.0001; bus.connect(master);
+  const chain = longChain(0);
+  const bus = chain.fade;
+  bus.gain.setValueAtTime(0.0001, ctx.currentTime);
   bus.gain.exponentialRampToValueAtTime(1, ctx.currentTime + 0.6);
   // constant soft "whoosh" bed, like a doppler monitor
   const bed = ctx.createBufferSource(); bed.buffer = brown(); bed.loop = true;
@@ -154,28 +234,27 @@ export function startHeartbeat(bpm = 145, onBeat) {
   const bg = ctx.createGain(); bg.gain.value = 0.05;
   bed.connect(bf); bf.connect(bg); bg.connect(bus); bed.start();
   const period = 60 / bpm;
-  let next = ctx.currentTime + 0.1;
+  let next = ctx.currentTime + 0.1, alive = true;
   const timer = setInterval(() => {
     while (next < ctx.currentTime + 0.3) {
       const t = next - ctx.currentTime;
       beat(t, bus, 1); beat(t + period * 0.34, bus, 0.6);
-      if (onBeat) setTimeout(onBeat, Math.max(0, t * 1000));
+      if (onBeat) setTimeout(() => { if (alive) onBeat(); }, Math.max(0, t * 1000));
       next += period * (0.98 + Math.random() * 0.04);
     }
   }, 60);
-  hb = { bus, bed, timer };
+  claimLong('heartbeat', 'heartbeat', () => {
+    alive = false; clearInterval(timer);
+    try { bus.gain.cancelScheduledValues(ctx.currentTime); bus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.15); bed.stop(ctx.currentTime + 0.8); } catch {}
+    setTimeout(() => { try { chain.duckG.disconnect(); } catch {} }, 1200);
+  }, chain);
 }
 function beat(t, bus, k) {
   noiseBurst({ t, dur: 0.11, gain: 0.32 * k, type: 'bandpass', f: 260, q: 1.4, fTo: 150, dest: bus });
   tone({ f: 70, t, dur: 0.12, gain: 0.22 * k, glideTo: 45, dest: bus });
 }
-export function stopHeartbeat() {
-  if (!hb) return;
-  const { bus, bed, timer } = hb; hb = null;
-  clearInterval(timer);
-  try { bus.gain.setTargetAtTime(0.0001, ctx.currentTime, 0.15); bed.stop(ctx.currentTime + 0.8); } catch {}
-}
-export const heartbeatPlaying = () => !!hb;
+export function stopHeartbeat() { stopLong('heartbeat'); }
+export const heartbeatPlaying = () => long?.kind === 'heartbeat';
 
 // ---------- calm sounds: lullabies & ambience ----------
 // Lullabies: two traditional public-domain melodies + an original one written for My Care.
@@ -207,28 +286,23 @@ export const CALM = [
   { id: 'shush', kind: 'ambient', icon: 'wind', title: 'Shhh… white noise', sub: 'Soft and steady' },
 ];
 
-let calm = null; // { id, bus, stop() }
-export const calmPlaying = () => calm?.id || null;
+export const calmPlaying = () => (long?.kind === 'calm' ? long.id : null);
 
 export function playCalm(id) {
   if (!ensure()) return;
   unlock();
-  stopCalm();
-  const bus = ctx.createGain(); bus.gain.value = 0.0001; bus.connect(master);
+  const chain = longChain(LULLABIES[id] ? 0.9 : 0);
+  const bus = chain.fade;
+  bus.gain.setValueAtTime(0.0001, ctx.currentTime);
   bus.gain.exponentialRampToValueAtTime(1, ctx.currentTime + 1.2);
-  const stops = [];
-  if (LULLABIES[id]) stops.push(loopMelody(LULLABIES[id], bus));
-  else stops.push(ambient(id, bus));
-  calm = { id, bus, stop: () => stops.forEach(f => f()) };
+  const stopFn = LULLABIES[id] ? loopMelody(LULLABIES[id], bus) : ambient(id, bus);
+  claimLong('calm', id, (fadeSec = 0.8) => {
+    try { bus.gain.cancelScheduledValues(ctx.currentTime); bus.gain.setTargetAtTime(0.0001, ctx.currentTime, fadeSec / 4); } catch {}
+    setTimeout(() => { stopFn(); try { chain.duckG.disconnect(); } catch {} }, fadeSec * 1000 + 300);
+  }, chain);
 }
 
-export function stopCalm(fadeSec = 0.8) {
-  if (!calm) return;
-  const c = calm; calm = null;
-  try { c.bus.gain.setTargetAtTime(0.0001, ctx.currentTime, fadeSec / 4); } catch {}
-  setTimeout(() => c.stop(), fadeSec * 1000 + 200);
-}
-
+export function stopCalm(fadeSec = 0.8) { stopLong('calm', fadeSec); }
 function loopMelody(song, bus) {
   const beat = 60 / song.bpm;
   let i = 0, next = ctx.currentTime + 0.15, alive = true;
@@ -292,12 +366,46 @@ function ambient(id, bus) {
   return () => { nodes.forEach(n => { try { n.stop(); } catch {} }); extra?.(); };
 }
 
-/** Plays a bundled alarm sound file for preview (sounds/mycare_*.wav). */
-let previewAudio = null;
+/**
+ * Plays a bundled alarm sound (sounds/mycare_*.wav) for preview. It is a long sound, so it stops
+ * calm sounds / heartbeat and any earlier preview first. Pressing the same preview again within
+ * a moment is ignored (accidental double tap); pressing it again later stops it.
+ */
+let lastPreview = { kind: null, at: 0 };
 export function previewAlarm(kind) {
-  try { previewAudio?.pause(); } catch {}
-  if (kind === 'default') { sfx.alarmPreview(); return; }
-  previewAudio = new Audio(`sounds/mycare_${kind}.wav`);
-  previewAudio.volume = Math.min(1, (S().volume ?? 0.8) + 0.2);
-  previewAudio.play().catch(() => sfx.alarmPreview());
+  const t = now();
+  if (lastPreview.kind === kind && t - lastPreview.at < 600) return;
+  lastPreview = { kind, at: t };
+  if (long?.kind === 'preview' && long.id === kind) { stopLong(); return; }
+  if (kind === 'default') { previewSynth(); return; }
+  const audio = new Audio(`sounds/mycare_${kind}.wav`);
+  audio.volume = Math.min(1, (S().volume ?? 0.8) + 0.2);
+  let alive = true;
+  claimLong('preview', kind, () => {
+    alive = false;
+    try { audio.pause(); audio.removeAttribute('src'); audio.load(); } catch {}
+  });
+  audio.addEventListener('ended', () => { if (alive && long?.kind === 'preview' && long.id === kind) long = null; });
+  const p = audio.play();
+  // Only fall back to the synthesized bells if the file really cannot play. A preview that was
+  // stopped before it started rejects with AbortError: that must stay silent (it caused doubles).
+  p?.catch?.(e => { if (alive && e?.name !== 'AbortError' && long?.kind === 'preview' && long.id === kind) previewSynth(kind); });
 }
+
+function previewSynth(id = 'default') {
+  if (!ensure()) return;
+  unlock();
+  const chain = longChain(0);
+  chain.fade.gain.value = 1;
+  const wet = ctx.createGain(); wet.connect(verbBus);
+  [76, 80, 83, 88].forEach((m, i) => bell(m, i * 0.16, 0.12, 2, { dest: chain.fade, wet }));
+  let done = false;
+  const end = setTimeout(() => { if (long?.kind === 'preview' && long.id === id && !done) long = null; }, 2700);
+  claimLong('preview', id, () => {
+    done = true; clearTimeout(end);
+    const t = ctx.currentTime;
+    for (const g of [chain.fade, wet]) { try { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.03); } catch {} }
+    setTimeout(() => { try { chain.duckG.disconnect(); wet.disconnect(); } catch {} }, 600);
+  }, chain);
+}
+export const stopPreview = () => stopLong('preview');

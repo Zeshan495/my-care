@@ -6,9 +6,9 @@ import { initNotifications, syncAll } from './notifications.js';
 import { setTaken, pruneOldDoses } from './meds.js';
 import { todayKey } from './pregnancy.js';
 import { showOnboarding } from './views/onboarding.js';
-import { autoCheckForUpdate } from './update.js';
-import { sfx, unlock } from './sound.js';
-import { speak, medicinePhrase, praisePhrase, allDonePhrase, greetingPhrase } from './voice.js';
+import { autoCheckForUpdate, initUpdater } from './update.js';
+import { sfx } from './sound.js';
+import { speak, medicinePhrase, allDonePhrase, greetingPhrase } from './voice.js';
 import { slotLabel } from './meds.js';
 import * as sounds from './views/sounds.js';
 
@@ -154,55 +154,101 @@ export const ctx = {
 };
 
 // ---------------- sounds & voice wiring ----------------
-function speakForNotification(n, delay = 0) {
+// A notification can reach us twice (received while open, then tapped). Each one is spoken at
+// most once: we remember what was spoken, and a tap only moves a still-waiting voice earlier.
+const SPOKEN_TTL = 5 * 60000;
+const spokenNotifs = new Map();   // key -> time spoken
+const pendingNotifs = new Map();  // key -> { timer, at }
+const notifKey = (n) => {
   const ex = n?.extra || {};
-  let text = null;
+  return `${ex.type}:` + (n?.id != null ? n.id : `${ex.medId || ''}|${ex.slot ?? ''}|${ex.date || ''}|${n?.title || ''}`);
+};
+
+function notificationText(n) {
+  const ex = n?.extra || {};
   if (ex.type === 'med') {
     const med = state.medicines.find(m => m.id === ex.medId);
-    if (!med) return;
-    text = medicinePhrase({ name: med.name, dose: med.dose, when: med.slots?.[ex.slot] ? slotLabel(med.slots[ex.slot]) : '' });
-  } else if (ex.type === 'test') {
-    text = medicinePhrase({ name: 'test medicine', dose: 'one tablet', when: 'after breakfast' }) + ' Your voice reminders are working.';
-  } else if (ex.type === 'appt') {
-    text = `${n.title || 'Appointment reminder'}`.replace(/[🩺💊🌸💧]/gu, '');
+    if (!med) return null;
+    if (ex.date && state.doses[ex.date]?.[`${ex.medId}|${ex.slot}`]) return null; // already taken
+    return medicinePhrase({ name: med.name, dose: med.dose, when: med.slots?.[ex.slot] ? slotLabel(med.slots[ex.slot]) : '' });
   }
-  if (text) setTimeout(() => speak(text), delay);
+  if (ex.type === 'test') return medicinePhrase({ name: 'test medicine', dose: 'one tablet', when: 'after breakfast' }) + ' Your voice reminders are working.';
+  if (ex.type === 'appt') return `${n.title || 'Appointment reminder'}`.replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').trim();
+  return null;
 }
 
-// celebrate & praise when doses are marked taken (fired by meds.js)
+/** Speak a notification once, `delay` ms from now. Exported for tests. */
+export function speakForNotification(n, delay = 0, { requireVisible = false } = {}) {
+  if (!notificationText(n)) return false;
+  const key = notifKey(n), t = Date.now();
+  // the test alarm always has the same id, so let it speak again after a short while
+  for (const [k, at] of spokenNotifs) if (t - at > (k.startsWith('test:') ? 45000 : SPOKEN_TTL)) spokenNotifs.delete(k);
+  if (spokenNotifs.has(key)) return false;
+  const p = pendingNotifs.get(key);
+  if (p && p.at <= t + delay) return false;            // already queued to speak sooner
+  if (p) clearTimeout(p.timer);
+  const timer = setTimeout(() => {
+    pendingNotifs.delete(key);
+    if (spokenNotifs.has(key)) return;
+    // "received" while the app sits in the background: stay quiet, the tap will speak it
+    if (requireVisible && document.visibilityState === 'hidden') return;
+    const text = notificationText(n);                  // re-check: she may have tapped "Taken"
+    if (!text) return;
+    spokenNotifs.set(key, Date.now());
+    speak(text);
+  }, delay);
+  pendingNotifs.set(key, { timer, at: t + delay });
+  return true;
+}
+
+// One gentle sound per dose (fired by meds.js). Words only for the big moment.
 window.addEventListener('mycare:taken', (e) => {
   const { taken, allDone } = e.detail || {};
   if (!taken) { sfx.undo(); return; }
   if (allDone) {
     sfx.celebrate(); haptic('Heavy');
     import('./ui.js').then(u => u.confetti?.());
-    speak(allDonePhrase());
+    speak(allDonePhrase());   // waits for the bells to settle, then speaks once
   } else {
     sfx.success();
-    speak(praisePhrase());
   }
 });
 
-// spoken greeting on the first open of the day (after 5 am)
+// A short spoken hello on the first open of the day (after 5 am). At most once a day: the day is
+// claimed in both storages *before* speaking, so resume / reload / live updates can't repeat it.
+const GREET_KEY = 'mycare.greeted';
+let greetArmed = false;
+function greetedToday() {
+  const d = todayKey();
+  try { if (localStorage.getItem(GREET_KEY) === d) return true; } catch {}
+  return state.settings.greetedOn === d;
+}
+function claimGreeting() {
+  if (greetedToday()) return false;
+  const d = todayKey();
+  try { localStorage.setItem(GREET_KEY, d); } catch {}
+  state.settings.greetedOn = d; save('profile');
+  return true;
+}
 function dailyGreeting() {
   const s = state.settings;
-  if (!s.dailyGreeting || s.sounds === false || s.voiceOn === false) return;
-  const now = new Date();
-  if (now.getHours() < 5) return;
-  const key = 'mycare.greeted';
-  try { if (localStorage.getItem(key) === todayKey()) return; } catch {}
+  if (greetArmed || !s.dailyGreeting || s.sounds === false || s.voiceOn === false) return;
+  if (new Date().getHours() < 5 || greetedToday()) return;
+  greetArmed = true;
   const go = () => {
-    try { localStorage.setItem(key, todayKey()); } catch {}
-    setTimeout(() => { sfx.open(); speak(greetingPhrase(now)); }, 400);
+    greetArmed = false;
+    if (!state.settings.dailyGreeting || !claimGreeting()) return;
+    speak(greetingPhrase(new Date()));
   };
   // browsers need a tap before audio; native apps can speak straight away
-  if (Cap()?.isNativePlatform?.()) setTimeout(go, 1400);
-  else window.addEventListener('pointerdown', go, { once: true });
+  if (native()) setTimeout(go, 1800);
+  else window.addEventListener('pointerdown', () => setTimeout(go, 300), { once: true });
 }
 
 // ---------------- boot ----------------
 async function boot() {
   try { await load(); } catch (e) { console.error('load failed', e); }
+  initUpdater(); // confirms this version works (else the updater rolls back automatically)
   applyTheme();
   window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
   setupNativeListeners();
@@ -240,7 +286,7 @@ function start() {
       if (current && ['home', 'meds'].includes(current.name)) ctx.refresh();
       // the alarm sound plays first; then the voice says which medicine
       const wait = { voice: 6500, bells: 5200, chime: 4300 }[state.settings.alarmSound] ?? 1500;
-      speakForNotification(n, wait);
+      speakForNotification(n, wait, { requireVisible: true });
     },
     onWebNotify: (title, body) => toast(`${title} — ${body}`, { icon: 'bell', ms: 5000 }),
   }).then(() => syncAll()).catch(e => console.warn('notif init', e));
@@ -274,6 +320,7 @@ function setupNativeListeners() {
         if (!started) return;
         if (Date.now() - lastResume > 60000) { lastResume = Date.now(); resync(); }
         if (current) ctx.refresh();
+        dailyGreeting(); // a new day while the app stayed in memory (guarded: once a day)
       });
     } catch (e) { console.warn('App listeners', e); }
   } else {

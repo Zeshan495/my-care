@@ -74,7 +74,15 @@ export function setTaken(medId, slotIdx, dateKey = todayKey(), taken = true) {
   } catch {}
 }
 
+// An accidental double tap must not tick a dose and untick it again (two sounds, wrong state).
+const lastToggle = new Map();
+const DOUBLE_TAP_MS = 600;
+
+/** Flips a dose. Returns the new state, or null when ignored as a double tap. */
 export function toggleTaken(medId, slotIdx, dateKey = todayKey()) {
+  const k = `${dateKey}|${medId}|${slotIdx}`, t = Date.now();
+  if (t - (lastToggle.get(k) || 0) < DOUBLE_TAP_MS) return null;
+  lastToggle.set(k, t);
   const cur = !!state.doses[dateKey]?.[`${medId}|${slotIdx}`];
   setTaken(medId, slotIdx, dateKey, !cur);
   return !cur;

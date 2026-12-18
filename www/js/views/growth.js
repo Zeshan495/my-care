@@ -6,7 +6,7 @@ import { getPregnancy, MONTH_WEEKS } from '../pregnancy.js';
 import { MONTHS, FRUITS, weekInfo, DOCTOR_NOTE } from '../data/growth.js';
 import { wombSVG } from '../art/baby.js';
 import { fruitSVG } from '../art/fruit.js';
-import { sfx, startHeartbeat, stopHeartbeat, heartbeatPlaying, stopCalm } from '../sound.js';
+import { startHeartbeat, stopHeartbeat, heartbeatPlaying } from '../sound.js';
 
 let sel = null;        // selected month
 let selWeek = null;    // selected week for weekly detail
@@ -123,7 +123,7 @@ export function render(el, ctx) {
     m = Math.min(9, Math.max(1, m));
     if (m === sel) return;
     dir = dir ?? (m > sel ? 1 : -1);
-    sel = m; haptic(); sfx.whoosh(); paintMonth(dir);
+    sel = m; haptic(); paintMonth(dir);
   }
 
   el.querySelectorAll('.month-pill').forEach(b => b.addEventListener('click', () => setMonth(+b.dataset.m)));
@@ -157,7 +157,7 @@ export function render(el, ctx) {
   hbBtn.addEventListener('click', () => {
     haptic('Medium');
     if (heartbeatPlaying()) { stopHeartbeat(); setHb(false); return; }
-    stopCalm();
+    // starting the heartbeat stops any calm sound or alarm preview (one long sound at a time)
     const bpm = 140 + Math.round(Math.random() * 10);
     el.querySelector('[data-hb-bpm]').firstChild.textContent = bpm;
     const heart = el.querySelector('.hb-heart');

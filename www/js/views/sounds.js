@@ -2,7 +2,7 @@
 import { state, save } from '../store.js';
 import { icon } from '../icons.js';
 import { esc, haptic, toast, pageHeader } from '../ui.js';
-import { CALM, playCalm, stopCalm, calmPlaying, setVolume, stopHeartbeat, unlock } from '../sound.js';
+import { CALM, playCalm, stopCalm, calmPlaying, setVolume, unlock } from '../sound.js';
 
 let timerEnd = 0, timerId = null, tickId = null;
 const TIMERS = [0, 15, 30, 60];
@@ -54,7 +54,7 @@ export function render(el, ctx) {
   el.querySelectorAll('[data-calm]').forEach(b => b.addEventListener('click', () => {
     unlock(); haptic('Medium');
     const id = b.dataset.calm;
-    if (calmPlaying() === id) stopCalm(); else { stopHeartbeat(); playCalm(id); armTimer(); }
+    if (calmPlaying() === id) { stopCalm(); clearTimer(); } else { playCalm(id); armTimer(); } // playCalm stops heartbeat / previews
     ctx.refresh();
   }));
   el.querySelector('[data-stop]')?.addEventListener('click', () => { stopCalm(); clearTimer(); haptic(); ctx.refresh(); });
